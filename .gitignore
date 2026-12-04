@@ -1,0 +1,62 @@
+
+# =====================================
+# ENVIRONMENT & SECRETS
+# =====================================
+.env
+.env.*
+!.env.example
+!**/.env.example
+
+# =====================================
+# PYTHON
+# =====================================
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# =====================================
+# PYTHON IDE
+# =====================================
+.vscode/
+.idea/
+
+# =====================================
+# LOGS
+# =====================================
+*.log
+
+# =====================================
+# AI MODELS & CACHE
+# =====================================
+models/.cache/
+models/rice-efficientnet/*.bin
+models/rice-efficientnet/*.safetensors
+models/rice-efficientnet/splits.json
+
+# =====================================
+# LARAVEL
+# =====================================
+web-laravel/vendor/
+web-laravel/node_modules/
+web-laravel/public/build/
+web-laravel/.phpunit.cache/
+web-laravel/storage/logs/*
+web-laravel/storage/framework/cache/*
+web-laravel/storage/framework/sessions/*
+web-laravel/storage/framework/views/*
+web-laravel/bootstrap/cache/*.php
+
+# =====================================
+# NODE
+# =====================================
+node_modules/
+
+# =====================================
+# OPERATING SYSTEM
+# =====================================
+.DS_Store
+Thumbs.db
+desktop.ini

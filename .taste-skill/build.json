@@ -1,0 +1,11 @@
+{
+ "page": null,
+ "url": "http://127.0.0.1:8011/dashboard",
+ "root": null,
+ "kind": "software",
+ "category": "rice plant health monitoring for MyPadi administrators",
+ "primary": "Coba prediksi gambar",
+ "rounds": 3,
+ "start": "2026-11-30T08:12:57.277Z",
+ "by": "gate.mjs --start"
+}

@@ -1,0 +1,51 @@
+{
+ "start": "2026-11-30T08:12:57.277Z",
+ "round": 0,
+ "idle": 0,
+ "errors": 1,
+ "status": "error",
+ "history": [
+  {
+   "at": "2026-11-30T08:21:27.597Z",
+   "mode": "manual",
+   "status": "error",
+   "fails": 0,
+   "round": 0,
+   "reused": false,
+   "stopHookActive": false
+  }
+ ],
+ "max": 3,
+ "marker": {
+  "page": null,
+  "url": "http://127.0.0.1:8011/dashboard",
+  "root": null,
+  "kind": "software",
+  "category": "rice plant health monitoring for MyPadi administrators",
+  "primary": "Coba prediksi gambar",
+  "rounds": 3,
+  "start": "2026-11-30T08:12:57.277Z",
+  "by": "gate.mjs --start"
+ },
+ "manual": true,
+ "fp": "6b44272d2941e534",
+ "page": "http://127.0.0.1:8011/dashboard",
+ "found": {
+  "fails": [],
+  "warns": [],
+  "crashed": [
+   "the copy (the page showed no <main>, <section> or <h1> to lint)",
+   "consistency.mjs gave no report (exit 1: Error: Chrome exited early (4294930433))",
+   "check.mjs could not run (exit 2: check: Chrome did not start)"
+  ],
+  "seconds": {
+   "consistency": 0,
+   "layout": 16
+  }
+ },
+ "open": [],
+ "waived": [],
+ "warnCount": 0,
+ "note": "the copy (the page showed no <main>, <section> or <h1> to lint); consistency.mjs gave no report (exit 1: Error: Chrome exited early (4294930433)); check.mjs could not run (exit 2: check: Chrome did not start)",
+ "at": "2026-11-30T08:21:27.599Z"
+}
