@@ -1,8 +1,8 @@
 """Reusable EfficientNet rice-leaf image prediction service."""
 
+import threading
 from dataclasses import dataclass
 from pathlib import Path
-import threading
 
 from PIL import Image
 import timm
@@ -10,11 +10,20 @@ import torch
 
 
 MODEL_ID = "hf-hub:Huyt/rice-leaf-disease-efficientnet-b0"
+RICE_GATE_THRESHOLD = 0.35
+RICE_GATE_REJECTION_MESSAGE = (
+    "Objek tidak dapat dikenali sebagai padi atau gambar kurang jelas. "
+    "Kirim foto daun padi yang fokus dan terlihat jelas."
+)
 
 _MODEL = None
 _TRANSFORM = None
 _MODEL_LOCK = threading.Lock()
 _INFERENCE_LOCK = threading.Lock()
+
+
+class RiceGateRejectedError(ValueError):
+    """Raised when the disease classifier is not confident enough to accept an image."""
 
 
 @dataclass(frozen=True)
@@ -42,7 +51,7 @@ def _get_model_and_transform():
 
 
 def predict_image(image_path: str | Path) -> Prediction:
-    """Classify one image and return the model label and top-class probability."""
+    """Classify a rice-leaf image with the pretrained disease model."""
     model, transform = _get_model_and_transform()
     with Image.open(image_path) as source:
         image = source.convert("RGB")
@@ -54,6 +63,8 @@ def predict_image(image_path: str | Path) -> Prediction:
             predicted_index = int(probabilities.argmax())
             label = model.pretrained_cfg["label_names"][predicted_index]
             confidence = float(probabilities[predicted_index])
+            if confidence < RICE_GATE_THRESHOLD:
+                raise RiceGateRejectedError(RICE_GATE_REJECTION_MESSAGE)
     finally:
         image.close()
 

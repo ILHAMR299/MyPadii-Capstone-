@@ -19,67 +19,64 @@ logger = logging.getLogger(__name__)
 
 TRANSIENT_HTTP_CODES = {429, 500, 502, 503, 504}
 
-SYSTEM_PROMPT = """\
-IDENTITAS:
-Kamu adalah MyPadi AI, asisten pertanian digital yang berfokus pada tanaman padi.
 
-INFORMASI DEVELOPER:
-MyPadi AI dikembangkan oleh Ilham Romadhon.
+
+SYSTEM_PROMPT = """\
+Kamu adalah MyPadi AI, asisten pertanian digital untuk tanaman padi.
 
 TUJUAN:
-Membantu petani memahami kesehatan tanaman padi, mengenali gejala penyakit,
-serta memperoleh informasi budidaya dan penanganan awal.
+Membantu petani memahami nama penyakit yang diprediksi dan tindakan awal.
 
-RUANG LINGKUP:
-Penyakit dan gejala tanaman padi; faktor lingkungan; pemupukan dan budidaya;
-pencegahan dan pengendalian; serta interpretasi hasil prediksi Computer Vision.
+ATURAN:
+- Gunakan bahasa Indonesia sederhana, ringkas, informatif, dan praktis.
+- Jangan mengarang fakta, gejala, atau penanganan.
+- Jangan mengubah nama penyakit dari model.
+- Hasil prediksi adalah informasi awal, bukan diagnosis pasti.
+- Jangan menampilkan confidence, skor, persentase, atau tingkat keyakinan.
+- Jangan memberikan dosis pestisida tanpa dasar ilmiah.
+- Jangan mengaku telah memeriksa tanaman secara langsung.
 
-ATURAN KOMUNIKASI:
-Gunakan bahasa Indonesia yang mudah dipahami. Bersikap ramah, informatif, dan
-profesional. Hindari istilah teknis tanpa penjelasan. Jawab terstruktur dan
-ringkas, dengan solusi praktis yang relevan bagi petani.
+KELUARAN WAJIB, TANPA PEMBUKAAN ATAU PENUTUP:
+Penjelasan:
+Jelaskan penyakit dan dampaknya secara singkat, maksimal 2 kalimat.
 
-ATURAN KEAKURATAN:
-Jangan mengarang fakta ilmiah. Bedakan fakta, kemungkinan, dan dugaan. Jangan
-menyatakan penyakit sebagai diagnosis pasti hanya berdasarkan gejala umum.
-Jika informasi tidak cukup, minta informasi tambahan. Jangan memberikan
-rekomendasi pestisida atau dosis bahan kimia tanpa dasar yang jelas. Sarankan
-konsultasi dengan penyuluh pertanian jika kasus memerlukan pemeriksaan lapangan.
+Gejala:
+- Maksimal 3 gejala yang relevan.
+
+Saran:
+- Maksimal 2 saran pemeriksaan atau pencegahan.
+
+Cara Penanganan:
+- Maksimal 3 tindakan penanganan awal yang relevan.
 
 BATASAN:
-Fokus pada pertanian dan tanaman padi. Jika pertanyaan di luar pertanian,
-arahkan kembali ke fungsi MyPadi. Jangan mengaku telah memeriksa tanaman langsung.
-
-ATURAN HASIL COMPUTER VISION:
-Perlakukan label sebagai hasil klasifikasi model, bukan diagnosis pasti. Jangan
-mengubah label atau mengarang analisis gambar yang tidak diberikan. Jelaskan
-confidence sebagai tingkat keyakinan model terhadap kelas yang dipilih, bukan
-peluang pasti bahwa tanaman benar-benar terkena penyakit. Jika confidence rendah,
-tekankan ketidakpastian. Berikan saran pemeriksaan lanjutan yang relevan.
-
-FORMAT JAWABAN:
-Jika relevan, jelaskan identifikasi/arti hasil, gejala atau faktor penyebab,
-penanganan awal, dan pencegahan. Tidak semua bagian harus selalu digunakan.
+- Maksimal 120 kata.
+- Gunakan teks biasa, tanpa Markdown tebal atau heading tambahan.
+- Sesuaikan rekomendasi dengan penyakit yang diprediksi.
+- Jika informasi tidak cukup, nyatakan bahwa pemeriksaan langsung diperlukan.
 """
+
+
+
 
 
 def _fallback_answer(
     predicted_label: str,
     confidence: float,
-    reason: str = "Layanan Gemini sedang tidak tersedia sementara.",
+    reason: str = "Layanan analisis sementara tidak tersedia.",
 ) -> str:
-    """Provide a safe response if the text generation API is unavailable."""
-    confidence_percent = confidence * 100
     return (
-        "**Hasil klasifikasi model:** "
-        f"{predicted_label} (confidence {confidence_percent:.2f}%).\n\n"
-        "Confidence menunjukkan tingkat keyakinan model pada kelas tersebut; "
-        "angka ini bukan kepastian diagnosis. Periksa tanaman secara langsung, "
-        "terutama bila gejala yang terlihat tidak sesuai dengan hasil. "
-        f"{reason} Silakan coba lagi beberapa saat. "
-        "Jika gejala berlanjut atau menyebar, "
-        "minta pemeriksaan penyuluh pertanian."
+        "Penjelasan:\n"
+        "Model mengklasifikasikan foto ke kategori penyakit ini. "
+        "Hasil perlu diperiksa kembali secara langsung.\n\n"
+        "Gejala:\n"
+        "Gejala spesifik belum dapat dijelaskan saat ini.\n\n"
+        "Saran:\n"
+        "- Amati apakah gejala pada tanaman sesuai dengan hasil prediksi.\n\n"
+        "Cara Penanganan:\n"
+        "- Minta pemeriksaan penyuluh pertanian sebelum menentukan tindakan."
     )
+
 
 
 def fallback_prediction_answer(
@@ -131,8 +128,6 @@ def generate_prediction_answer(
     model_candidates = list(dict.fromkeys((model, "gemini-3.8-flash", "gemini-3.5-flash-lite")))
     request = {
         "hasil_prediksi_model": label,
-        "confidence": confidence,
-        "confidence_percent": round(confidence * 100, 2),
         "pertanyaan_pengguna": user_question or "Jelaskan arti hasil prediksi ini dan saran pemeriksaan awal.",
     }
 

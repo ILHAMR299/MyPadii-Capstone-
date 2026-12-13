@@ -2,10 +2,6 @@
 
 return [
 
-    'mypadi' => [
-        'url' => env('MYPADI_PREDICTION_URL', 'http://127.0.0.1:8000'),
-    ],
-
     /*
     |--------------------------------------------------------------------------
     | Third Party Services

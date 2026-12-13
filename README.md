@@ -1,31 +1,50 @@
 # MyPadi
 
-Satu repository untuk website Laravel, bot Telegram, dan layanan prediksi Python.
+Aplikasi MyPadi terdiri dari website admin Laravel, bot Telegram, dan layanan analisis gambar Python. Bot menyimpan hasil analisis ke MySQL; website admin membaca riwayat dari database yang sama.
 
-## Alur prediksi
+## Menjalankan secara lokal di Windows
 
-Website mengirim file gambar ke `POST /api/predict` pada Laravel. Laravel memvalidasi file, lalu meneruskannya sebagai multipart upload ke `POST /predict` pada Python API. API Python memanggil layanan model yang juga dipakai bot Telegram.
+### 1. Siapkan MySQL
 
-```text
-Browser -> Laravel (/api/predict) -> Python API (/predict) -> model EfficientNet
-Telegram bot -------------------------------> layanan prediksi Python
-```
+Jalankan MySQL lokal, misalnya melalui XAMPP. Buat database mypadi dengan karakter utf8mb4 melalui phpMyAdmin atau MySQL CLI:
 
-## Menjalankan semua layanan dengan Docker Compose
+    CREATE DATABASE mypadi CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
-1. Salin `.env.example` menjadi `.env`, lalu isi `BOT_TOKEN` dan `GEMINI_API_KEY` jika bot ingin digunakan.
-2. Salin `web-laravel/.env.example` menjadi `web-laravel/.env`, lalu buat `APP_KEY` dengan `php artisan key:generate` dari folder Laravel.
-3. Jalankan `docker compose up --build` dari folder utama untuk website dan API. Tambahkan `--profile bot` untuk menjalankan bot Telegram juga.
-4. Laravel tersedia di `http://localhost:8000`. Python API hanya tersedia di jaringan internal Compose; health check ada di `/health`.
+Website dan bot harus memakai host, port, nama database, username, dan password MySQL yang sama. Setelan contoh menggunakan MySQL lokal XAMPP: 127.0.0.1 pada port 3306, database mypadi, pengguna root tanpa password. Sesuaikan jika konfigurasi MySQL Anda berbeda.
 
-Endpoint Laravel untuk integrasi tersedia di `POST http://localhost:8000/api/predict`. Kirim file gambar sebagai field multipart bernama `image`.
+### 2. Siapkan Laravel
 
-Model diunduh dan disimpan pada volume Docker `model-cache` saat prediksi pertama. Jangan masukkan `.env`, `venv/`, `vendor/`, atau cache model ke repository.
+Dari folder web-laravel, buat file .env dari contoh hanya jika file tersebut belum ada. Jangan menimpa .env yang sudah berisi APP_KEY atau konfigurasi lokal:
 
-## Menjalankan layanan secara lokal
+    if (!(Test-Path .env)) { Copy-Item .env.example .env }
+    composer install
+    if (-not (Select-String -Path .env -Pattern '^APP_KEY=.+')) { php artisan key:generate }
+    php artisan migrate
+    php artisan db:seed --class=AdminUserSeeder
 
-- Python API: aktifkan virtual environment, instal dependency dari `requirements.txt`, lalu jalankan `uvicorn app:app --app-dir python-api --reload --port 8000`.
-- Bot: jalankan `python main.py` dari folder utama setelah mengisi `.env`.
-- MySQL: buka XAMPP Control Panel dan klik **Start** pada MySQL. Database `mypadi` memakai setelan lokal XAMPP di `web-laravel/.env`; konfigurasi tersebut bisa diubah jika username atau kata sandi MySQL Anda berbeda.
-- Laravel: jalankan `php artisan serve` dari folder `web-laravel`. Untuk instalasi baru, buat database `mypadi` di phpMyAdmin, lalu jalankan `php artisan migrate`. Pada database lokal yang sudah disiapkan, migrasi dan akun SQLite yang ada sudah dipindahkan.
-- Python API: atur `MYPADI_PREDICTION_URL=http://127.0.0.1:8000` di `web-laravel/.env`.
+Jalankan website di terminal ini:
+
+    php artisan serve
+
+Website tersedia di http://127.0.0.1:8000. Jika aset frontend belum tersedia, jalankan npm install lalu npm run dev di terminal lain pada folder yang sama. Seeder admin yang tersedia menggunakan akun lokal admin dengan kata sandi admin123.
+
+### 3. Siapkan bot Telegram dan Python
+
+Dari folder utama proyek, buat .env dari contoh hanya jika belum ada. Jangan menimpa file yang sudah berisi BOT_TOKEN. Isi BOT_TOKEN dan GEMINI_API_KEY, lalu pastikan nilai MYPADI_DB_HOST, MYPADI_DB_PORT, MYPADI_DB_NAME, MYPADI_DB_USER, dan MYPADI_DB_PASSWORD sesuai dengan konfigurasi DB_* Laravel.
+
+Buat virtual environment dan instal dependency:
+
+    python -m venv venv
+    venv\Scripts\python.exe -m pip install -r requirements.txt
+
+Jalankan bot di terminal lain:
+
+    venv\Scripts\python.exe main.py
+
+Setiap hasil analisis Telegram yang berhasil akan tersimpan di tabel telegram_analyses dan muncul pada halaman Monitoring admin. Foto tidak disimpan oleh integrasi ini.
+
+## Layanan Python API opsional
+
+API FastAPI tetap tersedia untuk integrasi lain, tetapi website admin dan bot Telegram tidak membutuhkannya untuk berbagi riwayat. Untuk menjalankannya secara manual dari folder utama:
+
+    venv\Scripts\python.exe -m uvicorn app:app --app-dir python-api --reload --port 8001

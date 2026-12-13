@@ -6,7 +6,7 @@
     <meta name="page-type" content="software">
     <meta name="site-kind" content="software">
     <meta name="description" content="Masuk ke MyPadi untuk memantau kesehatan tanaman padi.">
-    <meta name="theme-color" content="#f6f8f5">
+    <meta name="theme-color" content="#e9eee4">
     <meta property="og:title" content="Masuk · MyPadi">
     <meta property="og:description" content="Masuk untuk melanjutkan ke dashboard MyPadi.">
     <title>Masuk · MyPadi</title>
@@ -16,28 +16,24 @@
 <body>
     <a class="skip-link" href="#login-form">Lewati ke formulir masuk</a>
     <main class="login-shell" id="top">
-        <section class="field-panel" aria-label="Tentang MyPadi">
-            <img class="field-photo" src="https://images.unsplash.com/photo-1504656920499-6ba6cba050e8?auto=format&amp;fit=crop&amp;fm=jpg&amp;ixlib=rb-4.1.0&amp;q=85&amp;w=1600" alt="Hamparan sawah padi di Indonesia" width="1280" height="853" fetchpriority="high" data-source="stand-in" data-subject="rice field in Indonesia">
-            <div class="field-shade" aria-hidden="true"></div>
-            <div class="field-content" data-enter>
-                <div class="field-copy">
-                    <span class="eyebrow">Pemantauan daun padi</span>
-                    <h1>Klasifikasi daun padi</h1>
-                    <p>Tinjau hasil klasifikasi dari foto daun yang dikirim ke sistem MyPadi.</p>
-                </div>
+        <section class="login-story" aria-labelledby="login-story-title">
+            <div class="login-brand">
+                <img src="{{ asset('assets/icons/mypadi.svg') }}" alt="" width="36" height="36">
+                <span>MyPadi</span>
+            </div>
+            <div class="story-copy" data-enter>
+                <p class="story-kicker">Catatan kesehatan tanaman</p>
+                <h1 id="login-story-title">Kenali kondisi padi, satu pemeriksaan dalam satu waktu.</h1>
+                <p>Simpan hasil pemeriksaan daun dan ikuti catatan setiap petak dari waktu ke waktu.</p>
             </div>
         </section>
 
-        <section class="form-panel" aria-labelledby="welcome-heading">
-            <div class="form-topline">
-                <div class="secure-note"><i class="icon" data-lucide="shield-check" aria-hidden="true"></i><span>Masuk aman</span></div>
-            </div>
-
-            <div class="form-content" data-enter>
-                <span class="welcome-mark" aria-hidden="true"><i data-lucide="sprout"></i></span>
+        <section class="login-form-panel" aria-labelledby="welcome-heading">
+            <div class="login-form-content" data-enter>
                 <div class="form-heading">
-                    <h2 id="welcome-heading">Masuk ke MyPadi</h2>
-                    <p>Masuk untuk melanjutkan ke dashboard MyPadi.</p>
+                    <p class="form-kicker">Akun MyPadi</p>
+                    <h2 id="welcome-heading">Masuk ke akun</h2>
+                    <p>Lanjutkan ke catatan pemeriksaan dan perkembangan petak Anda.</p>
                 </div>
 
                 <form id="login-form" action="{{ route('login.store') }}" method="post" novalidate>
@@ -79,7 +75,7 @@
                 </form>
             </div>
 
-            <footer class="form-footer"><span>© 2026 MyPadi. Hak cipta dilindungi.</span></footer>
+            <footer class="login-footer"><span>© 2026 MyPadi. Hak cipta dilindungi.</span></footer>
         </section>
     </main>
 </body>

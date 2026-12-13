@@ -10,6 +10,10 @@
     <title>MyPadi | Monitoring kesehatan padi</title>
     <link rel="icon" href="{{ asset('assets/icons/mypadi.svg') }}" type="image/svg+xml">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
+    <script>
+        window.myPadiAnalysisRecords = {{ Illuminate\Support\Js::from($analysisRecords) }};
+        window.myPadiDashboardDataUrl = {{ Illuminate\Support\Js::from(route('dashboard.data')) }};
+    </script>
 </head>
 <body>
     <a class="skip-link" href="#main-content">Lewati ke konten utama</a>
@@ -35,8 +39,8 @@
 
             <div class="sidebar-bottom">
                 <div class="sidebar-note">
-                    <span class="note-kicker">Pratinjau prototype</span>
-                    <p>Data yang terlihat di halaman ini adalah simulasi.</p>
+                    <span class="note-kicker">Sumber riwayat</span>
+                    <p>Hasil analisis yang dikirim melalui chatbot Telegram.</p>
                 </div>
                 <div class="profile-row">
                     <span class="profile-initials" aria-hidden="true">AD</span>
@@ -58,7 +62,7 @@
                     <i class="icon" data-lucide="menu" aria-hidden="true"></i>
                 </button>
                 <div class="breadcrumbs"><span>MyPadi</span><span class="crumb-divider">/</span><span id="current-crumb">Ringkasan</span></div>
-                <div class="topbar-meta"><span class="demo-indicator"><i></i> Mode simulasi</span><span class="topbar-date" id="today-date"></span></div>
+                <div class="topbar-meta"><span class="demo-indicator"><i></i> Data Telegram</span><span class="topbar-date" id="today-date"></span></div>
             </header>
 
             <div class="page-content">
@@ -69,85 +73,56 @@
                             <h1 id="dashboard-title">Ringkasan monitoring</h1>
                             <p class="page-lede">Lihat hasil identifikasi daun padi dan aktivitas terbaru.</p>
                         </div>
-                        <button class="button button-primary" type="button" data-open-upload>
-                            <i class="button-icon" data-lucide="scan-line" aria-hidden="true"></i> Coba prediksi gambar
-                        </button>
                     </div>
 
-                    <div class="simulation-banner" role="note">
-                        <i class="banner-icon" data-lucide="info" aria-hidden="true"></i>
-                        <p><strong>Pratinjau prototype.</strong> Angka dan riwayat di bawah hanya data simulasi, bukan catatan hasil deteksi.</p>
-                    </div>
-
-                    <div class="metric-grid" aria-label="Ringkasan data simulasi">
+                    <div class="metric-grid" aria-label="Ringkasan riwayat Telegram">
                         <article class="metric-card metric-primary">
-                            <div class="metric-top"><span>Total deteksi</span></div>
-                            <strong class="metric-value">24</strong>
-                            <span class="metric-caption">data simulasi</span>
+                            <div class="metric-top"><span>Total analisis</span></div>
+                            <strong class="metric-value" data-stat="total">{{ number_format($stats['total'], 0, ',', '.') }}</strong>
+                            <span class="metric-caption">tersimpan di MySQL</span>
                         </article>
                         <article class="metric-card">
-                            <div class="metric-top"><span>Tanaman sehat</span></div>
-                            <strong class="metric-value">12</strong>
-                            <span class="metric-caption">dari 24 sampel simulasi</span>
+                            <div class="metric-top"><span>Analisis hari ini</span></div>
+                            <strong class="metric-value" data-stat="today">{{ number_format($stats['today'], 0, ',', '.') }}</strong>
+                            <span class="metric-caption">waktu Asia/Jakarta</span>
                         </article>
                         <article class="metric-card">
-                            <div class="metric-top"><span>Perlu ditinjau</span></div>
-                            <strong class="metric-value">4</strong>
-                            <span class="metric-caption">contoh status review</span>
+                            <div class="metric-top"><span>Pengguna Telegram</span></div>
+                            <strong class="metric-value" data-stat="telegram_users">{{ number_format($stats['telegram_users'], 0, ',', '.') }}</strong>
+                            <span class="metric-caption">pengguna unik</span>
                         </article>
                         <article class="metric-card metric-classes">
-                            <div class="metric-top"><span>Kelas target</span></div>
-                            <strong class="metric-value">4 kelas</strong>
-                            <span class="metric-caption">sesuai ruang lingkup capstone</span>
+                            <div class="metric-top"><span>Hasil berbeda</span></div>
+                            <strong class="metric-value" data-stat="disease_types">{{ number_format($stats['disease_types'], 0, ',', '.') }}</strong>
+                            <span class="metric-caption">kelas penyakit tercatat</span>
                         </article>
-                    </div>
-
-                    <div class="dashboard-grid">
-                        <section class="panel distribution-panel" aria-labelledby="distribution-title">
-                            <div class="panel-heading">
-                                <div><p class="eyebrow">Komposisi contoh</p><h2 id="distribution-title">Sebaran hasil deteksi</h2></div>
-                                <span class="panel-period">Simulasi</span>
-                            </div>
-                            <div class="distribution-body">
-                                <div class="ring-chart" role="img" aria-label="Diagram simulasi sebaran hasil, 12 sehat dan 12 terklasifikasi penyakit">
-                                    <div class="ring-center"><strong>24</strong><span>sampel</span></div>
-                                </div>
-                                <div class="legend-list">
-                                    <div class="legend-row"><i class="legend-dot healthy"></i><span>Sehat</span><strong>12</strong></div>
-                                    <div class="legend-row"><i class="legend-dot blast"></i><span>Blas daun</span><strong>6</strong></div>
-                                    <div class="legend-row"><i class="legend-dot blight"></i><span>Hawar daun bakteri</span><strong>4</strong></div>
-                                    <div class="legend-row"><i class="legend-dot brown"></i><span>Bercak cokelat</span><strong>2</strong></div>
-                                </div>
-                            </div>
-                            <p class="panel-footnote">Visualisasi contoh untuk menunjukkan bentuk dashboard.</p>
-                        </section>
-
-                        <section class="panel flow-panel" aria-labelledby="flow-title">
-                            <div class="panel-heading"><div><p class="eyebrow">Alur sistem</p><h2 id="flow-title">Dari foto ke monitoring</h2></div></div>
-                            <ol class="flow-list">
-                                    <li><span class="flow-icon"><i class="icon" data-lucide="image" aria-hidden="true"></i></span><span><strong>Foto daun dikirim</strong><small>Melalui Telegram Bot</small></span></li>
-                                    <li><span class="flow-icon"><i class="icon" data-lucide="cpu" aria-hidden="true"></i></span><span><strong>Model membuat klasifikasi</strong><small>EfficientNet-B0 melalui FastAPI</small></span></li>
-                                    <li><span class="flow-icon"><i class="icon" data-lucide="chart-no-axes-column" aria-hidden="true"></i></span><span><strong>Hasil dipantau</strong><small>Melalui dashboard web</small></span></li>
-                            </ol>
-                            <button class="text-link" type="button" data-page-link="monitoring">Buka halaman monitoring <i class="icon" data-lucide="arrow-up-right" aria-hidden="true"></i></button>
-                        </section>
                     </div>
 
                     <section class="panel recent-panel" aria-labelledby="recent-title">
                             <div class="panel-heading recent-heading">
-                            <div><p class="eyebrow">Aktivitas</p><h2 id="recent-title">Deteksi terbaru</h2></div>
+                            <div><p class="eyebrow">Aktivitas Telegram</p><h2 id="recent-title">Deteksi terbaru</h2></div>
                             <button class="button button-secondary" type="button" data-page-link="monitoring">Lihat semua</button>
                         </div>
                         <div class="table-wrap">
                             <table class="data-table">
-                                <thead><tr><th>Foto</th><th>Hasil klasifikasi</th><th>Keyakinan</th><th>Status</th><th>Waktu</th><th><span class="sr-only">Aksi</span></th></tr></thead>
-                                <tbody id="recent-rows"></tbody>
+                                <thead><tr><th>Hasil klasifikasi</th><th>Detail penyakit</th><th>Pengguna Telegram</th><th>Waktu</th><th><span class="sr-only">Aksi</span></th></tr></thead>
+                                <tbody id="recent-rows">
+                                    @foreach($analysisRecords->take(3) as $record)
+                                        <tr>
+                                            <td class="result-name">{{ $record['label'] }}</td>
+                                            <td>{{ \Illuminate\Support\Str::limit($record['report_text'], 120) }}</td>
+                                            <td>{{ $record['user'] }}</td>
+                                            <td>{{ $record['date'] }} · {{ $record['time'] }} WIB</td>
+                                            <td><button class="row-action" type="button" data-record-id="{{ $record['id'] }}">Rincian</button></td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
                             </table>
                         </div>
-                        <div class="empty-state" id="recent-empty" hidden>
+                        <div class="empty-state" id="recent-empty" @if($analysisRecords->isNotEmpty()) hidden @endif>
                             <i class="empty-icon" data-lucide="database" aria-hidden="true"></i>
                             <strong>Belum ada hasil tersimpan</strong>
-                            <p>Riwayat akan muncul di sini setelah terhubung ke data aplikasi.</p>
+                            <p>Analisis klasifikasi dari Telegram akan muncul setelah berhasil tersimpan.</p>
                         </div>
                     </section>
                 </section>
@@ -158,28 +133,33 @@
                         <h1 id="monitoring-title">Monitoring deteksi</h1>
                         <p class="page-lede">Telusuri hasil klasifikasi daun padi yang diterima sistem.</p>
                     </div>
-                    <div class="simulation-banner" role="note">
-                            <i class="banner-icon" data-lucide="info" aria-hidden="true"></i>
-                        <p><strong>Data contoh.</strong> Baris pada tabel ditampilkan untuk pratinjau interaksi pencarian dan filter.</p>
-                    </div>
                     <section class="panel table-panel" aria-label="Riwayat deteksi">
                         <div class="filter-bar">
                             <label class="search-field"><i class="search-icon" data-lucide="search" aria-hidden="true"></i><span class="sr-only">Cari hasil deteksi atau pengguna</span><input id="record-search" type="search" placeholder="Cari hasil" autocomplete="off"></label>
-                            <label class="select-field"><span class="sr-only">Filter status</span><select id="status-filter"><option value="all">Semua status</option><option value="review">Perlu ditinjau</option><option value="complete">Selesai</option></select><i data-lucide="chevron-down" aria-hidden="true"></i></label>
                             <span class="row-count" id="row-count" aria-live="polite"></span>
                         </div>
                         <div class="table-wrap">
                             <table class="data-table monitoring-table">
-                            <thead><tr><th>Foto</th><th>Hasil klasifikasi</th><th>Keyakinan</th><th>Status</th><th>Waktu deteksi</th><th><span class="sr-only">Aksi</span></th></tr></thead>
-                                <tbody id="monitoring-rows"></tbody>
+                            <thead><tr><th>Hasil klasifikasi</th><th>Detail penyakit</th><th>Pengguna Telegram</th><th>Waktu deteksi</th><th><span class="sr-only">Aksi</span></th></tr></thead>
+                                <tbody id="monitoring-rows">
+                                    @foreach($analysisRecords as $record)
+                                        <tr>
+                                            <td class="result-name">{{ $record['label'] }}</td>
+                                            <td>{{ \Illuminate\Support\Str::limit($record['report_text'], 120) }}</td>
+                                            <td>{{ $record['user'] }}</td>
+                                            <td>{{ $record['date'] }} · {{ $record['time'] }} WIB</td>
+                                            <td><button class="row-action" type="button" data-record-id="{{ $record['id'] }}">Rincian</button></td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
                             </table>
                         </div>
-                        <div class="empty-state" id="filter-empty" hidden>
+                        <div class="empty-state" id="filter-empty" @if($analysisRecords->isNotEmpty()) hidden @endif>
                             <i class="empty-icon" data-lucide="search" aria-hidden="true"></i>
-                            <strong>Tidak ada hasil yang cocok</strong>
-                            <p>Coba kata kunci atau status yang berbeda.</p>
+                            <strong>Belum ada hasil analisis Telegram</strong>
+                            <p>Riwayat akan muncul setelah bot berhasil menyimpan analisis ke database.</p>
                         </div>
-                        <div class="table-footer"><span>Data simulasi untuk prototype</span><span>4 contoh hasil</span></div>
+                        <div class="table-footer"><span>Riwayat dari chatbot Telegram</span><span><span data-stat="total">{{ number_format($stats['total'], 0, ',', '.') }}</span> analisis tersimpan</span></div>
                     </section>
                 </section>
 
@@ -211,33 +191,10 @@
         </section>
     </div>
 
-    <div class="upload-dialog" id="upload-dialog" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="upload-title" aria-describedby="upload-description" tabindex="-1">
-        <section class="dialog-card">
-            <button class="dialog-close" type="button" data-close-upload aria-label="Tutup dialog"><i class="icon" data-lucide="x" aria-hidden="true"></i></button>
-            <p class="eyebrow">Uji layanan inferensi</p>
-            <h2 id="upload-title">Coba klasifikasi daun</h2>
-            <p class="dialog-copy" id="upload-description">Pilih foto daun untuk mengirim permintaan ke API prediksi yang sudah terpasang.</p>
-            <form id="prediction-form">
-                <label class="upload-zone" for="image-file">
-                    <span class="upload-glyph"><i class="icon" data-lucide="upload" aria-hidden="true"></i></span>
-                    <strong id="upload-prompt">Pilih foto daun padi</strong>
-                    <span id="upload-filename">JPG, PNG, atau WEBP · maksimal 10 MB</span>
-                    <input id="image-file" name="image" type="file" accept="image/jpeg,image/png,image/webp" required data-dialog-initial-focus>
-                </label>
-                <img class="image-preview" id="image-preview" alt="Pratinjau foto yang dipilih" hidden>
-                <div class="prediction-feedback" id="prediction-feedback" aria-live="polite" hidden></div>
-                <div class="dialog-actions">
-                    <button class="button button-secondary" type="button" data-close-upload>Tutup</button>
-                    <button class="button button-primary" id="predict-submit" type="submit" disabled>Analisis foto</button>
-                </div>
-            </form>
-        </section>
-    </div>
-
     <div class="detail-dialog" id="detail-dialog" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="detail-title" tabindex="-1">
         <section class="dialog-card">
             <button class="dialog-close" type="button" data-close-detail aria-label="Tutup rincian" data-dialog-initial-focus><i class="icon" data-lucide="x" aria-hidden="true"></i></button>
-            <p class="eyebrow" id="detail-eyebrow">Rincian simulasi</p>
+            <p class="eyebrow" id="detail-eyebrow">Rincian Telegram</p>
             <h2 id="detail-title">Rincian</h2>
             <div id="detail-content"></div>
             <div class="dialog-actions"><button class="button button-primary" type="button" data-close-detail>Tutup</button></div>

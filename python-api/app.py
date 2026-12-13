@@ -7,7 +7,7 @@ from pathlib import Path
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from PIL import Image, UnidentifiedImageError
 
-from services.prediction_service import predict_image
+from services.prediction_service import RiceGateRejectedError, predict_image
 
 
 app = FastAPI(title="MyPadi Prediction API", version="1.0.0")
@@ -59,13 +59,18 @@ async def predict(file: UploadFile = File(...)) -> dict[str, str | float]:
 
         try:
             result = predict_image(temp_path)
+        except RiceGateRejectedError as exc:
+            return {"status": "rejected", "message": str(exc)}
         except Exception as exc:
             raise HTTPException(
                 status_code=503,
                 detail="Model prediksi gagal memproses gambar.",
             ) from exc
 
-        return {"label": result.label, "confidence": result.confidence}
+        return {
+            "status": "accepted",
+            "label": result.label,
+        }
     finally:
         await file.close()
         if temp_path:

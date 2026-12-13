@@ -4,12 +4,7 @@ import { renderIcons } from './icons.js';
 let previouslyFocused = null;
 let activeDialog = null;
 
-const demoRecords = [
-    { id: 'MP-1042', label: 'Sehat', confidence: 96.4, status: 'complete', date: '28 Nov 2026', time: '09.42', user: '@petani01', color: 'healthy' },
-    { id: 'MP-1041', label: 'Blas daun', confidence: 88.1, status: 'review', date: '28 Nov 2026', time: '08.18', user: '@sawahhijau', color: 'blast' },
-    { id: 'MP-1040', label: 'Bercak cokelat', confidence: 72.6, status: 'review', date: '27 Nov 2026', time: '16.03', user: '@petani03', color: 'brown' },
-    { id: 'MP-1039', label: 'Hawar daun bakteri', confidence: 91.7, status: 'complete', date: '27 Nov 2026', time: '12.41', user: '@padiutama', color: 'blight' },
-];
+let telegramRecords = window.myPadiAnalysisRecords ?? [];
 
 const targetClasses = [
     { name: 'Sehat', kind: 'Kelas sehat', color: '#244e3a', number: '01', icon: 'leaf' },
@@ -106,51 +101,108 @@ document.querySelector('#today-date').textContent = new Intl.DateTimeFormat('id-
     day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Jakarta',
 }).format(new Date());
 
-function thumbnail(record) {
-    return `<span class="thumb-placeholder ${record.color}" role="img" aria-label="Pratinjau foto simulasi"><i data-lucide="image" aria-hidden="true"></i></span>`;
-}
+const recentRows = document.querySelector("#recent-rows");
+const recentEmpty = document.querySelector("#recent-empty");
+const monitoringRows = document.querySelector("#monitoring-rows");
+const searchInput = document.querySelector("#record-search");
+const rowCount = document.querySelector("#row-count");
+const filterEmpty = document.querySelector("#filter-empty");
 
 function rowMarkup(record) {
-    const statusLabel = record.status === 'review' ? 'Perlu ditinjau' : 'Selesai';
-    const confidence = `${record.confidence.toFixed(1)}%`;
-    return `<tr>
-        <td>${thumbnail(record)}</td>
-        <td class="result-name">${record.label}</td>
-        <td class="confidence">${confidence}</td>
-        <td><span class="status-tag ${record.status}">${statusLabel}</span></td>
-        <td>${record.date}<br><span class="table-subtext">${record.time} WIB</span></td>
-        <td><button class="row-action" type="button" data-record-id="${record.id}">Rincian</button></td>
-    </tr>`;
+    const row = document.createElement("tr");
+    const disease = document.createElement("td");
+    disease.className = "result-name";
+    disease.textContent = record.label;
+
+    const diseaseDetail = document.createElement("td");
+    diseaseDetail.textContent = diseaseSummary(record.report_text);
+
+    const user = document.createElement("td");
+    user.textContent = record.user;
+
+    const timestamp = document.createElement("td");
+    timestamp.textContent = record.date + " · " + record.time + " WIB";
+
+    const action = document.createElement("td");
+    const button = document.createElement("button");
+    button.className = "row-action";
+    button.type = "button";
+    button.dataset.recordId = String(record.id);
+    button.textContent = "Rincian";
+    action.append(button);
+    row.append(disease, diseaseDetail, user, timestamp, action);
+    return row.outerHTML;
 }
 
-const recentRows = document.querySelector('#recent-rows');
-recentRows.innerHTML = demoRecords.slice(0, 3).map(rowMarkup).join('');
-renderIcons(recentRows);
-
-const monitoringRows = document.querySelector('#monitoring-rows');
-const searchInput = document.querySelector('#record-search');
-const statusFilter = document.querySelector('#status-filter');
-const rowCount = document.querySelector('#row-count');
-const filterEmpty = document.querySelector('#filter-empty');
+function diseaseSummary(reportText = '') {
+    const match = reportText.match(/(?:^|\n)\s*Penjelasan\s*:\s*([\s\S]*?)(?=\n\s*(?:Gejala|Saran|Cara Penanganan)\s*:|$)/i);
+    const summary = (match?.[1] || reportText)
+        .replace(/^Nama penyakit\s*:\s*[^\n]+\n*/i, '')
+        .replace(/^[\s•-]+|[\s•-]+$/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+    return summary || 'Detail penyakit tidak tersedia.';
+}
 
 function renderMonitoring() {
-    const query = searchInput.value.trim().toLocaleLowerCase('id-ID');
-    const status = statusFilter.value;
-    const visibleRecords = demoRecords.filter((record) => {
-        const matchesText = `${record.id} ${record.label} ${record.user}`.toLocaleLowerCase('id-ID').includes(query);
-        const matchesStatus = status === 'all' || record.status === status;
-        return matchesText && matchesStatus;
-    });
+    const query = searchInput.value.trim().toLocaleLowerCase("id-ID");
+    const visibleRecords = telegramRecords.filter((record) => (
+        String(record.id) + " " + record.label + " " + record.user
+    ).toLocaleLowerCase("id-ID").includes(query));
 
-    monitoringRows.innerHTML = visibleRecords.map(rowMarkup).join('');
+    monitoringRows.innerHTML = visibleRecords.map(rowMarkup).join("");
     renderIcons(monitoringRows);
-    rowCount.textContent = `${visibleRecords.length} dari ${demoRecords.length} contoh`;
+    rowCount.textContent = visibleRecords.length + " dari " + telegramRecords.length + " analisis";
     filterEmpty.hidden = visibleRecords.length > 0;
+    const emptyTitle = filterEmpty.querySelector('strong');
+    const emptyMessage = filterEmpty.querySelector('p');
+    if (telegramRecords.length === 0) {
+        emptyTitle.textContent = 'Belum ada hasil analisis Telegram';
+        emptyMessage.textContent = 'Riwayat akan muncul setelah bot berhasil menyimpan analisis ke database.';
+    } else {
+        emptyTitle.textContent = 'Tidak ada hasil yang cocok';
+        emptyMessage.textContent = 'Coba kata kunci yang berbeda.';
+    }
 }
 
-searchInput.addEventListener('input', renderMonitoring);
-statusFilter.addEventListener('change', renderMonitoring);
+searchInput.addEventListener("input", renderMonitoring);
+function renderRecords(records) {
+    telegramRecords = records;
+    recentRows.innerHTML = telegramRecords.slice(0, 3).map(rowMarkup).join("");
+    recentEmpty.hidden = telegramRecords.length > 0;
+    renderIcons(recentRows);
+    renderMonitoring();
+}
+
+function updateStats(stats) {
+    document.querySelectorAll('[data-stat]').forEach((element) => {
+        const value = stats[element.dataset.stat];
+        if (Number.isFinite(Number(value))) {
+            element.textContent = Number(value).toLocaleString('id-ID');
+        }
+    });
+}
+
 renderMonitoring();
+
+async function refreshDashboardData() {
+    try {
+        const response = await fetch(window.myPadiDashboardDataUrl, {
+            headers: { Accept: 'application/json' },
+            credentials: 'same-origin',
+            cache: 'no-store',
+        });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const snapshot = await response.json();
+        renderRecords(snapshot.records ?? []);
+        updateStats(snapshot.stats ?? {});
+    } catch (error) {
+        console.warn('Riwayat Telegram belum berhasil diperbarui.', error);
+    }
+}
+
+refreshDashboardData();
+window.setInterval(refreshDashboardData, 5000);
 
 const diseaseGrid = document.querySelector('#disease-grid');
 diseaseGrid.innerHTML = targetClasses.map((item) => `
@@ -170,7 +222,6 @@ const detailDialog = document.querySelector('#detail-dialog');
 const detailTitle = document.querySelector('#detail-title');
 const detailEyebrow = document.querySelector('#detail-eyebrow');
 const detailContent = document.querySelector('#detail-content');
-const uploadDialog = document.querySelector('#upload-dialog');
 const dialogBackdropClasses = 'fixed inset-0 z-40 bg-stone-950/35';
 
 function makeModal(element, onShow = () => {}) {
@@ -196,7 +247,6 @@ function makeModal(element, onShow = () => {}) {
 }
 
 const detailModal = makeModal(detailDialog);
-const uploadModal = makeModal(uploadDialog);
 
 function showDialog(modal) {
     modal.show();
@@ -207,17 +257,68 @@ function hideDialog(modal) {
 }
 
 function showRecord(record) {
-    detailEyebrow.textContent = 'Rincian data simulasi';
+    detailEyebrow.textContent = "Analisis melalui Telegram";
     detailTitle.textContent = record.label;
-    detailContent.innerHTML = `
-        <div class="detail-facts">
-            <div class="detail-fact"><span>ID contoh</span><strong>${record.id}</strong></div>
-            <div class="detail-fact"><span>Tingkat keyakinan</span><strong>${record.confidence.toFixed(1)}%</strong></div>
-            <div class="detail-fact"><span>Pengguna Telegram</span><strong>${record.user}</strong></div>
-            <div class="detail-fact"><span>Waktu deteksi</span><strong>${record.date}, ${record.time} WIB</strong></div>
-        </div>
-        <p class="detail-note">Baris ini hanya contoh tampilan, bukan hasil deteksi yang tersimpan.</p>`;
+    detailContent.replaceChildren();
+
+    const facts = document.createElement("div");
+    facts.className = "detail-facts";
+    const factItems = [
+        ["ID analisis", String(record.id)],
+        ["Pengguna Telegram", record.user],
+        ["Waktu analisis", record.date + " " + record.time + " WIB"],
+    ];
+    factItems.forEach(([label, value]) => {
+        const fact = document.createElement("div");
+        fact.className = "detail-fact";
+        const term = document.createElement("span");
+        term.textContent = label;
+        const detail = document.createElement("strong");
+        detail.textContent = value;
+        fact.append(term, detail);
+        facts.append(fact);
+    });
+
+    detailContent.append(facts);
+    const sections = parseDiseaseSections(record.report_text || '');
+    if (sections.length === 0) {
+        const report = document.createElement("p");
+        report.className = "detail-note";
+        report.textContent = "Rincian penyakit tidak tersedia pada hasil Telegram ini.";
+        detailContent.append(report);
+    } else {
+        sections.forEach(({ title, body }) => {
+            const section = document.createElement("section");
+            section.className = "detail-note";
+            const heading = document.createElement("strong");
+            heading.textContent = title;
+            const text = document.createElement("p");
+            text.style.whiteSpace = "pre-line";
+            text.textContent = body;
+            section.append(heading, text);
+            detailContent.append(section);
+        });
+    }
     showDialog(detailModal);
+}
+
+function parseDiseaseSections(reportText) {
+    const sectionNames = ['Penjelasan', 'Gejala', 'Saran', 'Cara Penanganan'];
+    const matcher = new RegExp(`(?:^|\\n)\\s*(${sectionNames.join('|')})\\s*:\\s*`, 'gi');
+    const matches = [...reportText.matchAll(matcher)];
+    if (matches.length === 0) {
+        const text = reportText.replace(/^Nama penyakit\s*:\s*[^\n]+\n*/i, '').trim();
+        return text ? [{ title: 'Detail analisis', body: text }] : [];
+    }
+
+    return matches.map((match, index) => {
+        const start = match.index + match[0].length;
+        const end = matches[index + 1]?.index ?? reportText.length;
+        return {
+            title: match[1],
+            body: reportText.slice(start, end).trim(),
+        };
+    }).filter((section) => section.body);
 }
 
 function showDisease(item) {
@@ -236,7 +337,7 @@ function showDisease(item) {
 document.addEventListener('click', (event) => {
     const recordButton = event.target.closest('[data-record-id]');
     if (recordButton) {
-        const record = demoRecords.find((item) => item.id === recordButton.dataset.recordId);
+        const record = telegramRecords.find((item) => String(item.id) === recordButton.dataset.recordId);
         if (record) showRecord(record);
         return;
     }
@@ -249,109 +350,6 @@ document.addEventListener('click', (event) => {
 
 document.querySelectorAll('[data-close-detail]').forEach((button) => {
     button.addEventListener('click', () => hideDialog(detailModal));
-});
-
-const predictionForm = document.querySelector('#prediction-form');
-const imageInput = document.querySelector('#image-file');
-const uploadFilename = document.querySelector('#upload-filename');
-const uploadPrompt = document.querySelector('#upload-prompt');
-const imagePreview = document.querySelector('#image-preview');
-const predictionFeedback = document.querySelector('#prediction-feedback');
-const predictSubmit = document.querySelector('#predict-submit');
-let previewUrl = null;
-
-function showPredictionMessage(message, isError = false, title = '') {
-    predictionFeedback.hidden = false;
-    predictionFeedback.classList.toggle('is-error', isError);
-    predictionFeedback.replaceChildren();
-    if (title) {
-        const heading = document.createElement('strong');
-        heading.textContent = title;
-        predictionFeedback.append(heading);
-    }
-    const body = document.createElement('span');
-    body.textContent = message;
-    predictionFeedback.append(body);
-}
-
-function openUpload() {
-    predictionForm.reset();
-    predictSubmit.disabled = true;
-    predictionFeedback.hidden = true;
-    imagePreview.hidden = true;
-    uploadPrompt.textContent = 'Pilih foto daun padi';
-    uploadFilename.textContent = 'JPG, PNG, atau WEBP · maksimal 10 MB';
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-    previewUrl = null;
-    showDialog(uploadModal);
-}
-
-document.querySelectorAll('[data-open-upload]').forEach((button) => button.addEventListener('click', openUpload));
-document.querySelectorAll('[data-close-upload]').forEach((button) => {
-    button.addEventListener('click', () => hideDialog(uploadModal));
-});
-
-imageInput.addEventListener('change', () => {
-    const file = imageInput.files?.[0];
-    predictionFeedback.hidden = true;
-    predictSubmit.disabled = true;
-    imagePreview.hidden = true;
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-    previewUrl = null;
-    if (!file) return;
-
-    const acceptedTypes = ['image/jpeg', 'image/png', 'image/webp'];
-    if (!acceptedTypes.includes(file.type)) {
-        showPredictionMessage('Pilih file JPG, PNG, atau WEBP.', true);
-        return;
-    }
-    if (file.size > 10 * 1024 * 1024) {
-        showPredictionMessage('Ukuran file melebihi batas 10 MB.', true);
-        return;
-    }
-
-    uploadPrompt.textContent = 'Foto siap dianalisis';
-    uploadFilename.textContent = `${file.name} · ${(file.size / (1024 * 1024)).toFixed(1)} MB`;
-    previewUrl = URL.createObjectURL(file);
-    imagePreview.src = previewUrl;
-    imagePreview.hidden = false;
-    predictSubmit.disabled = false;
-});
-
-predictionForm.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    if (!imageInput.files?.[0]) return;
-
-    predictSubmit.disabled = true;
-    predictSubmit.textContent = 'Mengirim foto...';
-    showPredictionMessage('Foto sedang dikirim ke layanan klasifikasi.');
-    try {
-        const response = await fetch('/api/predict', {
-            method: 'POST',
-            headers: { Accept: 'application/json' },
-            body: new FormData(predictionForm),
-        });
-        const payload = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(payload.message || payload.detail || 'Permintaan prediksi gagal.');
-
-        const confidence = Number(payload.confidence);
-        const formattedConfidence = Number.isFinite(confidence) ? `${(confidence * 100).toFixed(1)}%` : 'Tidak tersedia';
-        predictionFeedback.classList.remove('is-error');
-        predictionFeedback.replaceChildren();
-        const heading = document.createElement('strong');
-        heading.textContent = payload.label || 'Hasil diterima';
-        const result = document.createElement('span');
-        result.textContent = `Tingkat keyakinan model: ${formattedConfidence}`;
-        const note = document.createElement('small');
-        note.textContent = 'Hasil klasifikasi model merupakan informasi awal untuk ditinjau.';
-        predictionFeedback.append(heading, result, note);
-        predictionFeedback.hidden = false;
-    } catch (error) {
-        showPredictionMessage(error instanceof Error ? error.message : 'Layanan prediksi belum dapat dihubungi.', true, 'Prediksi belum berhasil');
-    } finally {
-        predictSubmit.disabled = false;
-        predictSubmit.textContent = 'Analisis foto';
-    }
 });
 
 document.addEventListener('keydown', (event) => {

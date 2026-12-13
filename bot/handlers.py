@@ -14,11 +14,12 @@ from telegram.error import TelegramError
 from telegram.ext import ContextTypes
 
 from config import MAX_IMAGE_SIZE_BYTES
+from services.analysis_storage import save_telegram_analysis
 from services.gemini_prediction_service import (
     fallback_prediction_answer,
     generate_prediction_answer,
 )
-from services.prediction_service import Prediction, predict_image
+from services.prediction_service import RiceGateRejectedError, Prediction, predict_image
 
 
 logger = logging.getLogger(__name__)
@@ -56,41 +57,22 @@ def validate_photo(path: str | Path) -> None:
 
 
 def _format_prediction(prediction: Prediction, explanation: str) -> str:
-    template_header = (
-        "**Hasil klasifikasi model:** "
-        f"{prediction.label} (confidence {prediction.confidence * 100:.2f}%).\n\n"
-    )
-    if explanation.startswith(template_header):
-        explanation = explanation[len(template_header) :]
-
     explanation = _clean_markdown(explanation)
-    parts = [
-        "🌾 HASIL ANALISIS MyPadi AI",
+    explanation = re.sub(
+        r"(?im)^\s*(?:confidence|tingkat keyakinan)\s*:?.*(?:\n|$)",
         "",
-        "1. Interpretasi Hasil",
-        f"Model memprediksi tanaman dalam kategori {prediction.label}.",
+        explanation,
+    )
+    explanation = re.sub(r"(?im)^\s*Prediksi\s*:\s*.*(?:\n|$)", "", explanation)
+    explanation = re.sub(
+        r"(?im)^\s*🌾?\s*HASIL ANALISIS MyPadi AI\s*(?:\n|$)",
         "",
-        "2. Tingkat Keyakinan",
-        f"Confidence: {prediction.confidence:.2%}",
-    ]
-    if prediction.confidence < 0.5:
-        parts.extend(
-            [
-                "",
-                "⚠️ Tingkat keyakinan model masih rendah; hasil ini bukan diagnosis pasti.",
-            ]
-        )
-    if explanation:
-        parts.extend(["", "3. Penjelasan dan Saran", explanation])
+        explanation,
+    ).strip()
+    if not explanation:
+        return f"Nama penyakit: {prediction.label}"
+    return f"Nama penyakit: {prediction.label}\n\n{explanation}"
 
-    # Keep the structure while capping the complete reply at 200 words.
-    fixed_word_count = len("\n".join(parts).split()) - len(explanation.split())
-    explanation_words = explanation.split()
-    available_words = max(0, 200 - fixed_word_count)
-    if len(explanation_words) > available_words:
-        explanation = " ".join(explanation_words[: max(0, available_words - 1)]) + "…"
-        parts[-1] = explanation
-    return "\n".join(parts)
 
 
 def _clean_markdown(text: str) -> str:
@@ -173,6 +155,9 @@ async def photo_handler(
             prediction = await loop.run_in_executor(
                 executor, predict_image, temp_path
             )
+        except RiceGateRejectedError as exc:
+            await status_message.edit_text(str(exc))
+            return
         except Exception as exc:
             logger.error(
                 "Computer vision inference failed: error_type=%s",
@@ -205,7 +190,33 @@ async def photo_handler(
                 "Penjelasan AI sementara tidak tersedia.",
             )
 
-        await status_message.edit_text(_format_prediction(prediction, explanation))
+        formatted_result = _format_prediction(prediction, explanation)
+        telegram_user = update.effective_user
+        telegram_chat = update.effective_chat
+        saved_to_history = True
+        try:
+            await loop.run_in_executor(
+                executor,
+                partial(
+                    save_telegram_analysis,
+                    telegram_chat_id=telegram_chat.id if telegram_chat else None,
+                    telegram_user_id=telegram_user.id if telegram_user else None,
+                    telegram_username=telegram_user.username if telegram_user else None,
+                    telegram_first_name=telegram_user.first_name if telegram_user else None,
+                    disease_label=prediction.label,
+                    report_text=formatted_result,
+                ),
+            )
+        except Exception:
+            saved_to_history = False
+            logger.exception("Telegram analysis could not be saved to MySQL")
+
+        if not saved_to_history:
+            formatted_result += (
+                "\n\n⚠️ Hasil analisis ini belum tersimpan di riwayat web. "
+                "Silakan hubungi admin."
+            )
+        await status_message.edit_text(formatted_result)
     finally:
         Path(temp_path).unlink(missing_ok=True)
 
