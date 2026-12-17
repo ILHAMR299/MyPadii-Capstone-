@@ -144,6 +144,10 @@
         @apply size-[18px] shrink-0 text-current;
     }
 
+    .nav-icon-asset {
+        object-fit: contain;
+    }
+
     .sidebar-bottom {
         @apply mt-auto;
     }
@@ -288,26 +292,6 @@
         @apply size-[18px];
     }
 
-    .text-link {
-        @apply inline-flex min-h-9 items-center gap-2 rounded-md p-0 text-sm font-medium text-rice-dark transition-colors hover:text-rice hover:underline hover:underline-offset-4;
-    }
-
-    .simulation-banner {
-        @apply mb-5 flex items-start gap-3 rounded-lg border border-hairline bg-paper px-4 py-3.5;
-    }
-
-    .simulation-banner p {
-        @apply mb-0 text-sm leading-5 text-secondary;
-    }
-
-    .simulation-banner strong {
-        @apply font-medium text-ink;
-    }
-
-    .banner-icon {
-        @apply mt-0.5 size-[18px] shrink-0 text-muted;
-    }
-
     .metric-grid {
         @apply grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4;
     }
@@ -345,8 +329,7 @@
         @apply mt-4 grid grid-cols-1 gap-4 xl:grid-cols-[minmax(320px,0.8fr)_minmax(0,1.2fr)];
     }
 
-    .panel,
-    .disease-card {
+    .panel {
         @apply rounded-panel border border-hairline bg-paper;
     }
 
@@ -657,45 +640,131 @@
         @apply flex justify-between gap-4 border-t border-hairline px-5 py-3 text-xs text-muted;
     }
 
-    .disease-grid {
-        @apply grid grid-cols-1 gap-4 md:grid-cols-2;
+    .statistics-grid {
+        @apply grid grid-cols-1 gap-4 xl:grid-cols-2;
     }
 
-    .disease-card {
-        @apply relative flex min-h-48 flex-col items-start p-5 transition-colors hover:border-rice/40;
+    .statistics-toolbar {
+        @apply mb-2 flex flex-wrap items-end gap-3 p-4;
     }
 
-    .disease-card::before {
-        content: "";
-        @apply absolute inset-y-4 left-0 w-0.5 rounded-r bg-rice;
+    .statistics-filter {
+        @apply grid min-w-36 flex-1 gap-1.5 text-xs font-medium text-secondary;
     }
 
-    .disease-card-head {
-        @apply flex w-full items-center justify-between gap-3;
+    .statistics-filter select,
+    .statistics-filter input {
+        @apply h-10 w-full rounded-lg border border-hairline bg-white px-3 text-sm font-normal text-ink outline-none focus:border-rice focus:ring-2 focus:ring-rice/15;
     }
 
-    .disease-number {
-        @apply text-xs font-medium text-secondary;
+    .statistics-format {
+        @apply min-w-32;
     }
 
-    .disease-status {
-        @apply rounded-md border border-hairline px-2.5 py-1 text-xs text-secondary;
+    .statistics-apply,
+    .statistics-download {
+        @apply inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap px-3 text-sm;
     }
 
-    .disease-icon {
-        @apply mt-4 grid size-9 place-items-center rounded-lg bg-rice-soft text-rice-dark;
+    .statistics-apply svg,
+    .statistics-download svg {
+        @apply size-4;
     }
 
-    .disease-card h2 {
-        @apply mt-3 text-lg;
+    .statistics-status {
+        @apply mb-3 min-h-4 text-xs text-muted;
     }
 
-    .disease-card p {
-        @apply mb-2 mt-1 text-sm text-secondary;
+    .statistics-trend-panel {
+        @apply mb-4;
     }
 
-    .disease-card .text-link {
-        @apply mt-auto;
+    .statistics-wib {
+        @apply text-xs text-muted;
+    }
+
+    .statistics-range {
+        @apply mb-0 mt-1 text-xs text-muted;
+    }
+
+    .trend-chart-wrap {
+        @apply w-full overflow-x-auto;
+    }
+
+    #statistics-trend {
+        @apply block h-60 min-w-[620px] w-full overflow-visible;
+    }
+
+    .trend-empty {
+        @apply min-h-36;
+    }
+
+    .chart-panel {
+        @apply min-w-0 p-4 sm:p-5;
+    }
+
+    .chart-panel .panel-heading {
+        @apply mb-4;
+    }
+
+    .chart-panel .panel-heading h2 {
+        @apply text-lg;
+    }
+
+    .chart-content {
+        @apply grid grid-cols-[minmax(140px,200px)_minmax(0,1fr)] items-center gap-4;
+    }
+
+    #disease-pie {
+        @apply h-auto w-full;
+    }
+
+    .chart-legend {
+        @apply grid min-w-0 gap-3;
+    }
+
+    .chart-legend-item {
+        @apply grid grid-cols-[10px_minmax(0,1fr)] items-center gap-x-2 gap-y-0.5 text-xs text-secondary;
+    }
+
+    .chart-swatch {
+        @apply row-span-2 size-2.5 rounded-sm;
+    }
+
+    .chart-legend-name {
+        @apply truncate;
+    }
+
+    .chart-legend-item strong {
+        @apply col-start-2 font-medium tabular-nums text-ink;
+    }
+
+    .column-chart {
+        @apply flex min-h-[272px] items-stretch gap-3 overflow-x-auto px-1 pb-2 pt-1;
+    }
+
+    .column-item {
+        @apply grid min-w-[58px] flex-1 grid-rows-[20px_minmax(150px,1fr)_40px] items-end gap-2 text-center;
+    }
+
+    .column-value {
+        @apply text-xs font-medium tabular-nums text-ink;
+    }
+
+    .column-track {
+        @apply flex h-full items-end justify-center border-b border-hairline bg-field/60;
+    }
+
+    .column-fill {
+        @apply block w-[64%] max-w-10 rounded-t-sm;
+    }
+
+    .column-label {
+        @apply line-clamp-2 self-start text-[11px] leading-4 text-secondary;
+    }
+
+    .chart-empty {
+        @apply min-h-48;
     }
 
     .detail-dialog,
@@ -951,12 +1020,28 @@
         @apply self-center;
     }
 
-    .disease-grid {
-        @apply grid-cols-1;
-    }
-
     .table-footer {
         @apply px-4;
+    }
+
+    .chart-content {
+        @apply grid-cols-1 justify-items-center;
+    }
+
+    #disease-pie {
+        @apply max-w-52;
+    }
+
+    .chart-legend {
+        @apply w-full grid-cols-1;
+    }
+
+    .column-chart {
+        @apply gap-2;
+    }
+
+    .column-item {
+        @apply min-w-[54px];
     }
 
     .login-footer {

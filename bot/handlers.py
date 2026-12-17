@@ -1,12 +1,15 @@
 """Telegram handlers for MyPadi photo analysis."""
 
 import asyncio
+import html
 import logging
 import os
 import re
 import tempfile
 from functools import partial
 from pathlib import Path
+from datetime import timezone
+from zoneinfo import ZoneInfo
 
 from PIL import Image, UnidentifiedImageError
 from telegram import Update
@@ -15,11 +18,24 @@ from telegram.ext import ContextTypes
 
 from config import MAX_IMAGE_SIZE_BYTES
 from services.analysis_storage import save_telegram_analysis
+from services.analysis_storage import get_telegram_analysis_history
+from services.conversation_storage import (
+    get_recent_conversation_messages,
+    reset_conversation,
+    save_conversation_message,
+)
 from services.gemini_prediction_service import (
     fallback_prediction_answer,
     generate_prediction_answer,
 )
 from services.prediction_service import RiceGateRejectedError, Prediction, predict_image
+from services.topic_scope import is_in_scope
+from services.ollama_service import (
+    OllamaError,
+    OllamaModelUnavailableError,
+    generate_consultation_response,
+)
+from config import OLLAMA_CONTEXT_MESSAGES
 
 
 logger = logging.getLogger(__name__)
@@ -69,15 +85,26 @@ def _format_prediction(prediction: Prediction, explanation: str) -> str:
         "",
         explanation,
     ).strip()
+    confidence_line = f"Confidence: {prediction.confidence * 100:.2f}%"
     if not explanation:
-        return f"Nama penyakit: {prediction.label}"
-    return f"Nama penyakit: {prediction.label}\n\n{explanation}"
+        return f"Nama penyakit: {prediction.label}\n{confidence_line}"
+    return f"Nama penyakit: {prediction.label}\n{confidence_line}\n\n{explanation}"
 
 
 
 def _clean_markdown(text: str) -> str:
     """Turn common Markdown output into readable plain text for Telegram."""
     text = text.replace("\r\n", "\n").replace("\r", "\n")
+    text = html.unescape(text)
+    text = re.sub(r"(?i)<br\s*/?>", "\n", text)
+    text = re.sub(r"(?i)</p\s*>|<p(?:\s+[^>]*)?>", "\n\n", text)
+    # Qwen may follow the prompt's HTML example literally. Strip formatting tags
+    # so users see readable text instead of raw markup in Telegram.
+    text = re.sub(
+        r"(?i)</?(?:b|i|code|strong|em|pre|u|s|blockquote)\b[^>]*>",
+        "",
+        text,
+    )
     # Remove Markdown link destinations while keeping the displayed label.
     text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)
     # Headings and quote prefixes are structural decoration, not answer content.
@@ -98,11 +125,96 @@ async def start_command(
     update: Update, context: ContextTypes.DEFAULT_TYPE
 ) -> None:
     if update.effective_message:
+        user = getattr(update, "effective_user", None)
+        if user:
+            context.user_data["consultation_mode"] = False
+            try:
+                executor = context.application.bot_data.get("prediction_executor")
+                if executor:
+                    await asyncio.get_running_loop().run_in_executor(
+                        executor, reset_conversation, user.id
+                    )
+            except Exception:
+                logger.exception("Could not reset Telegram conversation")
         await update.effective_message.reply_text(
             "🌾 Selamat datang di MyPadi!\n\n"
-            "Kirimkan foto daun padi untuk memulai analisis kondisi tanaman. "
-            "Saya akan menampilkan hasil klasifikasi model beserta penjelasannya."
+            "Pilih perintah berikut:\n"
+            "/deteksi — analisis foto daun padi\n"
+            "/konsultasi — tanya tentang budidaya dan kesehatan padi\n"
+            "/riwayat — lihat 5 analisis terakhir Anda"
         )
+
+
+async def detect_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    context.user_data["consultation_mode"] = False
+    if update.effective_message:
+        await update.effective_message.reply_text(
+            "Mode deteksi aktif. Kirim foto daun padi yang jelas untuk dianalisis."
+        )
+
+
+async def consultation_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    context.user_data["consultation_mode"] = True
+    if update.effective_message:
+        await update.effective_message.reply_text(
+            "Mode konsultasi aktif. Tanyakan tentang budidaya atau kesehatan padi. "
+            "Ketik /start untuk mengakhiri sesi."
+        )
+
+
+def _split_telegram_text(text: str, limit: int = 4000) -> list[str]:
+    chunks = []
+    while len(text) > limit:
+        split_at = text.rfind("\n", 0, limit)
+        if split_at < limit // 2:
+            split_at = limit
+        chunks.append(text[:split_at].strip())
+        text = text[split_at:].strip()
+    if text:
+        chunks.append(text)
+    return chunks
+
+
+async def history_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    context.user_data["consultation_mode"] = False
+    message = update.effective_message
+    user = getattr(update, "effective_user", None)
+    if message is None:
+        return
+    if user is None:
+        await message.reply_text("ID pengguna Telegram tidak tersedia.")
+        return
+    try:
+        executor = context.application.bot_data["prediction_executor"]
+        rows = await asyncio.get_running_loop().run_in_executor(
+            executor, partial(get_telegram_analysis_history, user.id, limit=5)
+        )
+    except Exception:
+        logger.exception("Telegram history lookup failed")
+        await message.reply_text("Riwayat belum dapat diakses. Coba lagi nanti.")
+        return
+    if not rows:
+        await message.reply_text("Belum ada hasil analisis tersimpan untuk akun Anda.")
+        return
+    lines = ["📋 Lima analisis terakhir Anda:"]
+    for index, row in enumerate(rows, start=1):
+        timestamp = row.get("created_at")
+        if timestamp:
+            local_timestamp = timestamp.replace(tzinfo=timezone.utc).astimezone(
+                ZoneInfo("Asia/Jakarta")
+            )
+            date_text = local_timestamp.strftime("%d-%m-%Y %H:%M WIB")
+        else:
+            date_text = "Waktu tidak tersedia"
+        confidence = row.get("confidence_score")
+        confidence_text = f" ({float(confidence) * 100:.1f}%)" if confidence is not None else ""
+        status = row.get("status") or "completed"
+        lines.append(f"\n{index}. {row.get('disease_label', 'Hasil tidak diketahui')}{confidence_text}\n{date_text} · {status}")
+        report = (row.get("report_text") or "").strip()
+        if report:
+            lines.append(report[:500])
+    for chunk in _split_telegram_text("\n".join(lines)):
+        await message.reply_text(chunk)
 
 
 async def photo_handler(
@@ -191,8 +303,8 @@ async def photo_handler(
             )
 
         formatted_result = _format_prediction(prediction, explanation)
-        telegram_user = update.effective_user
-        telegram_chat = update.effective_chat
+        telegram_user = getattr(update, "effective_user", None)
+        telegram_chat = getattr(update, "effective_chat", None)
         saved_to_history = True
         try:
             await loop.run_in_executor(
@@ -205,6 +317,8 @@ async def photo_handler(
                     telegram_first_name=telegram_user.first_name if telegram_user else None,
                     disease_label=prediction.label,
                     report_text=formatted_result,
+                    confidence_score=prediction.confidence,
+                    status="completed",
                 ),
             )
         except Exception:
@@ -224,10 +338,73 @@ async def photo_handler(
 async def text_handler(
     update: Update, context: ContextTypes.DEFAULT_TYPE
 ) -> None:
-    if update.effective_message:
-        await update.effective_message.reply_text(
-            "Silakan kirim foto daun padi agar MyPadi dapat menganalisisnya."
+    message = update.effective_message
+    user = getattr(update, "effective_user", None)
+    if message is None:
+        return
+    if not context.user_data.get("consultation_mode"):
+        await message.reply_text(
+            "Pilih /deteksi untuk analisis foto atau /konsultasi untuk bertanya kepada AI."
         )
+        return
+    if user is None:
+        await message.reply_text("ID pengguna Telegram tidak tersedia.")
+        return
+    executor = context.application.bot_data["prediction_executor"]
+    loop = asyncio.get_running_loop()
+    try:
+        prior_conversation = await loop.run_in_executor(
+            executor,
+            partial(
+                get_recent_conversation_messages,
+                user.id,
+                limit=OLLAMA_CONTEXT_MESSAGES,
+            ),
+        )
+    except Exception:
+        logger.exception("Could not load conversation context for scope check")
+        prior_conversation = []
+
+    if not is_in_scope(message.text or "", context_messages=prior_conversation):
+        await message.reply_text(
+            "Maaf ya, MyPadi fokus membantu soal padi dan budidayanya. "
+            "Saya bisa bantu tentang penyakit, hama, pemupukan, pengairan, "
+            "pertumbuhan padi, atau penggunaan fitur MyPadi."
+        )
+        return
+
+    status = await message.reply_text("💬 Menyiapkan jawaban konsultasi...")
+    locks = context.application.bot_data.setdefault("consultation_locks", {})
+    lock = locks.setdefault(user.id, asyncio.Lock())
+    try:
+        async with lock:
+            await loop.run_in_executor(
+                executor,
+                partial(save_conversation_message, user.id, "user", message.text),
+            )
+            conversation = await loop.run_in_executor(
+                executor,
+                partial(get_recent_conversation_messages, user.id, limit=OLLAMA_CONTEXT_MESSAGES),
+            )
+            answer = await generate_consultation_response(conversation)
+            answer = _clean_markdown(answer)
+            await loop.run_in_executor(
+                executor,
+                partial(save_conversation_message, user.id, "assistant", answer),
+            )
+    except OllamaModelUnavailableError as exc:
+        logger.warning("Consultation model unavailable: %s", type(exc).__name__)
+        answer = "Layanan konsultasi sementara tidak tersedia. Silakan coba lagi nanti."
+    except OllamaError as exc:
+        logger.warning("Consultation request failed: %s", type(exc).__name__)
+        answer = "Jawaban konsultasi belum tersedia. Silakan coba lagi sebentar."
+    except Exception:
+        logger.exception("Consultation handling failed")
+        answer = "Konsultasi sementara tidak dapat diproses. Silakan coba lagi nanti."
+    chunks = _split_telegram_text(answer)
+    await status.edit_text(chunks[0] if chunks else "Jawaban kosong.")
+    for chunk in chunks[1:]:
+        await message.reply_text(chunk)
 
 
 async def unsupported_file_handler(

@@ -1,9 +1,8 @@
-"""Persist Telegram analyses to the MySQL database shared with Laravel."""
+"""Persist and retrieve Telegram disease-analysis history from MySQL."""
 
-import os
 from datetime import datetime, timezone
 
-import pymysql
+from services.mysql_database import connect_mysql
 
 
 def save_telegram_analysis(
@@ -14,17 +13,10 @@ def save_telegram_analysis(
     telegram_first_name: str | None,
     disease_label: str,
     report_text: str,
+    confidence_score: float | None = None,
+    status: str = "completed",
 ) -> None:
-    connection = pymysql.connect(
-        host=os.getenv("MYPADI_DB_HOST", "127.0.0.1"),
-        port=int(os.getenv("MYPADI_DB_PORT", "3306")),
-        user=os.getenv("MYPADI_DB_USER", "root"),
-        password=os.getenv("MYPADI_DB_PASSWORD", ""),
-        database=os.getenv("MYPADI_DB_NAME", "mypadi"),
-        charset="utf8mb4",
-        connect_timeout=10,
-        autocommit=False,
-    )
+    connection = connect_mysql()
     timestamp = datetime.now(timezone.utc).replace(tzinfo=None)
     try:
         with connection.cursor() as cursor:
@@ -36,10 +28,12 @@ def save_telegram_analysis(
                     telegram_username,
                     telegram_first_name,
                     disease_label,
+                    confidence_score,
+                    status,
                     report_text,
                     created_at,
                     updated_at
-                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 """,
                 (
                     telegram_chat_id,
@@ -47,6 +41,8 @@ def save_telegram_analysis(
                     telegram_username,
                     telegram_first_name,
                     disease_label,
+                    confidence_score,
+                    status,
                     report_text,
                     timestamp,
                     timestamp,
@@ -56,5 +52,27 @@ def save_telegram_analysis(
     except Exception:
         connection.rollback()
         raise
+    finally:
+        connection.close()
+
+
+def get_telegram_analysis_history(
+    telegram_user_id: int, *, limit: int = 5
+) -> list[dict]:
+    safe_limit = max(1, min(int(limit), 20))
+    connection = connect_mysql(dict_cursor=True)
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT created_at, disease_label, confidence_score, status, report_text
+                FROM telegram_analyses
+                WHERE telegram_user_id = %s
+                ORDER BY created_at DESC, id DESC
+                LIMIT %s
+                """,
+                (telegram_user_id, safe_limit),
+            )
+            return list(cursor.fetchall())
     finally:
         connection.close()

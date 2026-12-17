@@ -3,28 +3,34 @@
 namespace App\Http\Controllers;
 
 use App\Models\TelegramAnalysis;
+use App\Services\StatisticsReportBuilder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\View\View;
 
 class DashboardController extends Controller
 {
-    public function index(): View
+    public function index(StatisticsReportBuilder $statistics): View
     {
-        [$analysisRecords, $stats] = $this->dashboardSnapshot();
+        [$analysisRecords, $stats, $diseaseCounts] = $this->dashboardSnapshot();
 
-        return view('welcome', compact('analysisRecords', 'stats'));
+        return view('welcome', [
+            'analysisRecords' => $analysisRecords,
+            'stats' => $stats,
+            'diseaseCounts' => $diseaseCounts,
+            'statisticsFilters' => $statistics->defaultFilters(),
+        ]);
     }
 
     public function data(): JsonResponse
     {
-        [$records, $stats] = $this->dashboardSnapshot();
+        [$records, $stats, $diseaseCounts] = $this->dashboardSnapshot();
 
         return response()
-            ->json(['records' => $records, 'stats' => $stats])
+            ->json(['records' => $records, 'stats' => $stats, 'disease_counts' => $diseaseCounts])
             ->header('Cache-Control', 'no-store, private');
     }
 
-    /** @return array{0: \Illuminate\Support\Collection, 1: array<string, int>} */
+    /** @return array{0: \Illuminate\Support\Collection, 1: array<string, int>, 2: array<string, int>} */
     private function dashboardSnapshot(): array
     {
         $records = TelegramAnalysis::query()->latest()->get();
@@ -56,7 +62,12 @@ class DashboardController extends Controller
             'telegram_users' => $records->pluck('telegram_user_id')->filter()->unique()->count(),
             'disease_types' => $records->pluck('disease_label')->unique()->count(),
         ];
+        $diseaseCounts = $records
+            ->groupBy('disease_label')
+            ->map(fn ($group): int => $group->count())
+            ->sortDesc()
+            ->all();
 
-        return [$analysisRecords, $stats];
+        return [$analysisRecords, $stats, $diseaseCounts];
     }
 }

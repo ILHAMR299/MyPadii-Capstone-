@@ -4,19 +4,39 @@ import asyncio
 from concurrent.futures import ThreadPoolExecutor
 import logging
 
+from telegram import BotCommand
 from telegram.ext import Application, CommandHandler, MessageHandler, filters
 
 from bot.handlers import (
     error_handler,
+    consultation_command,
+    detect_command,
+    history_command,
     photo_handler,
     start_command,
     text_handler,
     unsupported_file_handler,
 )
 from config import TELEGRAM_BOT_TOKEN
+from config import OLLAMA_MODEL
+from services.ollama_service import check_ollama_model
 
 
 logger = logging.getLogger(__name__)
+
+
+async def _post_init(application: Application) -> None:
+    await application.bot.set_my_commands([
+        BotCommand("start", "Mulai atau reset sesi"),
+        BotCommand("deteksi", "Analisis foto daun padi"),
+        BotCommand("konsultasi", "Konsultasi dengan AI lokal"),
+        BotCommand("riwayat", "Lihat riwayat analisis"),
+    ])
+    try:
+        await check_ollama_model()
+        logger.info("Ollama model available: %s", OLLAMA_MODEL)
+    except Exception as exc:
+        logger.warning("Ollama consultation is unavailable at startup: %s", exc)
 
 
 async def _shutdown(application: Application) -> None:
@@ -43,11 +63,15 @@ def create_application(token: str | None = None) -> Application:
         .connection_pool_size(16)
         .pool_timeout(10)
         .post_shutdown(_shutdown)
+        .post_init(_post_init)
         .build()
     )
     application.bot_data["prediction_executor"] = executor
 
     application.add_handler(CommandHandler("start", start_command))
+    application.add_handler(CommandHandler("deteksi", detect_command))
+    application.add_handler(CommandHandler("konsultasi", consultation_command))
+    application.add_handler(CommandHandler("riwayat", history_command))
     application.add_handler(MessageHandler(filters.PHOTO, photo_handler))
     application.add_handler(
         MessageHandler(filters.Document.ALL, unsupported_file_handler)

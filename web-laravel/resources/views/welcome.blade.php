@@ -13,6 +13,10 @@
     <script>
         window.myPadiAnalysisRecords = {{ Illuminate\Support\Js::from($analysisRecords) }};
         window.myPadiDashboardDataUrl = {{ Illuminate\Support\Js::from(route('dashboard.data')) }};
+        window.myPadiDiseaseCounts = {{ Illuminate\Support\Js::from($diseaseCounts) }};
+        window.myPadiStatisticsDataUrl = {{ Illuminate\Support\Js::from(route('dashboard.statistics.data')) }};
+        window.myPadiStatisticsExportUrl = {{ Illuminate\Support\Js::from(route('dashboard.statistics.export')) }};
+        window.myPadiStatisticsFilters = {{ Illuminate\Support\Js::from($statisticsFilters) }};
     </script>
 </head>
 <body>
@@ -32,8 +36,8 @@
                 <button class="nav-item" type="button" data-page="monitoring">
                     <i class="nav-icon" data-lucide="activity" aria-hidden="true"></i><span>Monitoring</span>
                 </button>
-                <button class="nav-item" type="button" data-page="diseases">
-                    <i class="nav-icon" data-lucide="leaf" aria-hidden="true"></i><span>Informasi penyakit</span>
+                <button class="nav-item" type="button" data-page="statistics">
+                    <img class="nav-icon nav-icon-asset" src="{{ asset('assets/icons/chart-no-axes-column.svg') }}" alt="" aria-hidden="true"><span>Statistik</span>
                 </button>
             </nav>
 
@@ -163,18 +167,65 @@
                     </section>
                 </section>
 
-                <section class="page-view" data-view="diseases" aria-labelledby="diseases-title" hidden>
+                <section class="page-view" data-view="statistics" aria-labelledby="statistics-title" hidden>
                     <div class="page-heading">
-                        <p class="eyebrow">Referensi klasifikasi</p>
-                        <h1 id="diseases-title">Informasi penyakit</h1>
-                        <p class="page-lede">Kelas target yang digunakan pada ruang lingkup sistem capstone.</p>
+                        <p class="eyebrow">Ringkasan hasil model</p>
+                        <h1 id="statistics-title">Statistik analisis Telegram</h1>
+                        <p class="page-lede">Telusuri perkembangan analisis dan unduh laporan sesuai rentang tanggal.</p>
                     </div>
-                    <div class="simulation-banner" role="note">
-                            <i class="banner-icon" data-lucide="info" aria-hidden="true"></i>
-                        <p><strong>Pratinjau prototype.</strong> Uraian gejala dan penanganan belum diisi dari basis data.</p>
+
+                    <form class="statistics-toolbar panel" id="statistics-form">
+                        <label class="statistics-filter"><span>Pengelompokan</span>
+                            <select id="statistics-period" name="period">
+                                <option value="daily" @selected($statisticsFilters['period'] === 'daily')>Harian</option>
+                                <option value="weekly" @selected($statisticsFilters['period'] === 'weekly')>Mingguan</option>
+                                <option value="monthly" @selected($statisticsFilters['period'] === 'monthly')>Bulanan</option>
+                            </select>
+                        </label>
+                        <label class="statistics-filter"><span>Dari tanggal</span><input id="statistics-from" name="from" type="date" value="{{ $statisticsFilters['from'] }}" required></label>
+                        <label class="statistics-filter"><span>Sampai tanggal</span><input id="statistics-to" name="to" type="date" value="{{ $statisticsFilters['to'] }}" required></label>
+                        <button class="button button-secondary statistics-apply" type="submit"><i data-lucide="sliders-horizontal" aria-hidden="true"></i><span>Terapkan</span></button>
+                        <label class="statistics-filter statistics-format"><span>Format laporan</span>
+                            <select id="statistics-format" name="format"><option value="pdf">PDF</option><option value="xlsx">Excel (.xlsx)</option></select>
+                        </label>
+                        <button class="button button-primary statistics-download" id="statistics-download" type="button"><i data-lucide="download" aria-hidden="true"></i><span>Unduh laporan</span></button>
+                    </form>
+                    <p class="statistics-status" id="statistics-status" role="status" aria-live="polite"></p>
+
+                    <section class="panel chart-panel statistics-trend-panel" aria-labelledby="trend-chart-title">
+                        <div class="panel-heading"><div><p class="eyebrow">Aktivitas dari waktu ke waktu</p><h2 id="trend-chart-title">Tren analisis</h2><p class="statistics-range" id="statistics-range-caption"></p></div><span class="statistics-wib">Waktu Asia/Jakarta</span></div>
+                        <div class="trend-chart-wrap"><svg id="statistics-trend" viewBox="0 0 900 240" role="img" aria-label="Tren jumlah analisis untuk rentang terpilih" preserveAspectRatio="none"></svg></div>
+                        <div class="trend-empty empty-state" id="trend-empty" hidden><strong>Belum ada analisis pada rentang ini</strong><p>Pilih rentang tanggal lain atau tunggu data Telegram masuk.</p></div>
+                    </section>
+
+                    <div class="statistics-grid">
+                        <section class="panel chart-panel" aria-labelledby="pie-chart-title">
+                            <div class="panel-heading">
+                                <div><p class="eyebrow">Proporsi klasifikasi</p><h2 id="pie-chart-title">Ringkasan hasil</h2></div>
+                            </div>
+                            <div class="chart-content" id="pie-chart-content" @if(empty($diseaseCounts)) hidden @endif>
+                                <svg id="disease-pie" viewBox="0 0 220 220" role="img" aria-label="Proporsi hasil klasifikasi penyakit padi"></svg>
+                                <div class="chart-legend" id="pie-legend"></div>
+                            </div>
+                            <div class="empty-state chart-empty" id="pie-chart-empty" @if(!empty($diseaseCounts)) hidden @endif>
+                                <strong>Belum ada data analisis</strong>
+                                <p>Diagram akan terisi setelah hasil klasifikasi Telegram tersimpan.</p>
+                            </div>
+                        </section>
+
+                        <section class="panel chart-panel" aria-labelledby="bar-chart-title">
+                            <div class="panel-heading">
+                                <div><p class="eyebrow">Jumlah per kategori</p><h2 id="bar-chart-title">Keseluruhan data</h2></div>
+                            </div>
+                            <div class="column-chart" id="disease-columns" role="list" aria-label="Jumlah hasil analisis per kategori"></div>
+                            <div class="empty-state chart-empty" id="column-chart-empty" @if(!empty($diseaseCounts)) hidden @endif>
+                                <strong>Belum ada data analisis</strong>
+                                <p>Grafik akan terisi setelah hasil klasifikasi Telegram tersimpan.</p>
+                            </div>
+                        </section>
                     </div>
-                    <div class="disease-grid" id="disease-grid"></div>
                 </section>
+
             </div>
         </main>
     </div>

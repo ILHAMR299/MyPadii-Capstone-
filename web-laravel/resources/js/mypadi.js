@@ -6,17 +6,10 @@ let activeDialog = null;
 
 let telegramRecords = window.myPadiAnalysisRecords ?? [];
 
-const targetClasses = [
-    { name: 'Sehat', kind: 'Kelas sehat', color: '#244e3a', number: '01', icon: 'leaf' },
-    { name: 'Blas daun', kind: 'Kelas penyakit', color: '#183d2b', number: '02', icon: 'activity' },
-    { name: 'Hawar daun bakteri', kind: 'Kelas penyakit', color: '#a3bfa8', number: '03', icon: 'droplets' },
-    { name: 'Bercak cokelat', kind: 'Kelas penyakit', color: '#78847b', number: '04', icon: 'circle-alert' },
-];
-
 const pageNames = {
     dashboard: 'Ringkasan',
     monitoring: 'Monitoring',
-    diseases: 'Informasi penyakit',
+    statistics: 'Statistik',
 };
 
 const navButtons = [...document.querySelectorAll('[data-page]')];
@@ -107,6 +100,23 @@ const monitoringRows = document.querySelector("#monitoring-rows");
 const searchInput = document.querySelector("#record-search");
 const rowCount = document.querySelector("#row-count");
 const filterEmpty = document.querySelector("#filter-empty");
+const pieChart = document.querySelector('#disease-pie');
+const pieLegend = document.querySelector('#pie-legend');
+const pieChartContent = document.querySelector('#pie-chart-content');
+const pieChartEmpty = document.querySelector('#pie-chart-empty');
+const diseaseColumns = document.querySelector('#disease-columns');
+const columnChartEmpty = document.querySelector('#column-chart-empty');
+const statisticsForm = document.querySelector('#statistics-form');
+const statisticsPeriod = document.querySelector('#statistics-period');
+const statisticsFrom = document.querySelector('#statistics-from');
+const statisticsTo = document.querySelector('#statistics-to');
+const statisticsFormat = document.querySelector('#statistics-format');
+const statisticsStatus = document.querySelector('#statistics-status');
+const statisticsDownload = document.querySelector('#statistics-download');
+const statisticsTrend = document.querySelector('#statistics-trend');
+const trendEmpty = document.querySelector('#trend-empty');
+const chartColors = ['#2d5a3b', '#7f946d', '#bd9561', '#89583b', '#6b8fa3', '#9f4438', '#536057'];
+let statisticsRequest = null;
 
 function rowMarkup(record) {
     const row = document.createElement("tr");
@@ -183,7 +193,230 @@ function updateStats(stats) {
     });
 }
 
+function renderStatistics(diseaseCounts = {}) {
+    const entries = Object.entries(diseaseCounts)
+        .map(([label, count]) => [label, Number(count)])
+        .filter(([, count]) => Number.isFinite(count) && count > 0);
+    const total = entries.reduce((sum, [, count]) => sum + count, 0);
+    const hasData = total > 0;
+
+    pieChartContent.hidden = !hasData;
+    pieChartEmpty.hidden = hasData;
+    diseaseColumns.hidden = !hasData;
+    columnChartEmpty.hidden = hasData;
+    pieChart.replaceChildren();
+    pieLegend.replaceChildren();
+    diseaseColumns.replaceChildren();
+    if (!hasData) return;
+
+    const center = 110;
+    const radius = 96;
+    let angle = -Math.PI / 2;
+    entries.forEach(([label, count], index) => {
+        const color = chartColors[index % chartColors.length];
+        const share = count / total;
+        const nextAngle = angle + share * Math.PI * 2;
+        if (entries.length === 1) {
+            const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+            circle.setAttribute('cx', String(center));
+            circle.setAttribute('cy', String(center));
+            circle.setAttribute('r', String(radius));
+            circle.setAttribute('fill', color);
+            circle.appendChild(document.createElementNS('http://www.w3.org/2000/svg', 'title'));
+            circle.firstChild.textContent = `${label}: ${count} analisis`;
+            pieChart.append(circle);
+        } else {
+            const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            const startX = center + radius * Math.cos(angle);
+            const startY = center + radius * Math.sin(angle);
+            const endX = center + radius * Math.cos(nextAngle);
+            const endY = center + radius * Math.sin(nextAngle);
+            const largeArc = nextAngle - angle > Math.PI ? 1 : 0;
+            path.setAttribute('d', `M ${center} ${center} L ${startX} ${startY} A ${radius} ${radius} 0 ${largeArc} 1 ${endX} ${endY} Z`);
+            path.setAttribute('fill', color);
+            path.setAttribute('stroke', '#ffffff');
+            path.setAttribute('stroke-width', '2');
+            const title = document.createElementNS('http://www.w3.org/2000/svg', 'title');
+            title.textContent = `${label}: ${count} analisis (${(share * 100).toFixed(1)}%)`;
+            path.append(title);
+            pieChart.append(path);
+        }
+        angle = nextAngle;
+
+        const item = document.createElement('div');
+        item.className = 'chart-legend-item';
+        const swatch = document.createElement('span');
+        swatch.className = 'chart-swatch';
+        swatch.style.backgroundColor = color;
+        const name = document.createElement('span');
+        name.className = 'chart-legend-name';
+        name.textContent = label;
+        const value = document.createElement('strong');
+        value.textContent = `${count.toLocaleString('id-ID')} · ${(share * 100).toFixed(1)}%`;
+        item.append(swatch, name, value);
+        pieLegend.append(item);
+    });
+
+    const maxCount = Math.max(...entries.map(([, count]) => count));
+    entries.forEach(([label, count], index) => {
+        const row = document.createElement('div');
+        row.className = 'column-item';
+        row.setAttribute('role', 'listitem');
+        row.title = `${label}: ${count} analisis`;
+        const value = document.createElement('strong');
+        value.className = 'column-value';
+        value.textContent = count.toLocaleString('id-ID');
+        const track = document.createElement('span');
+        track.className = 'column-track';
+        const fill = document.createElement('span');
+        fill.className = 'column-fill';
+        fill.style.height = `${Math.max((count / maxCount) * 100, 2)}%`;
+        fill.style.backgroundColor = chartColors[index % chartColors.length];
+        track.append(fill);
+        const name = document.createElement('span');
+        name.className = 'column-label';
+        name.textContent = label;
+        row.append(value, track, name);
+        diseaseColumns.append(row);
+    });
+}
+
+function renderTrend(buckets = []) {
+    const active = buckets;
+    const hasData = active.some((bucket) => Number(bucket.total) > 0);
+    statisticsTrend.replaceChildren();
+    trendEmpty.hidden = hasData;
+    statisticsTrend.hidden = !hasData;
+    if (!hasData) return;
+
+    const svg = 'http://www.w3.org/2000/svg';
+    const width = 900;
+    const left = 28;
+    const right = 18;
+    const top = 24;
+    const baseline = 184;
+    const chartHeight = baseline - top;
+    const max = Math.max(1, ...active.map((bucket) => Number(bucket.total)));
+    const step = active.length === 1 ? 0 : (width - left - right) / (active.length - 1);
+    const points = active.map((bucket, index) => ({
+        bucket,
+        x: active.length === 1 ? width / 2 : left + index * step,
+        y: baseline - (Number(bucket.total) / max) * chartHeight,
+    }));
+
+    [0, 0.5, 1].forEach((fraction) => {
+        const y = baseline - fraction * chartHeight;
+        const line = document.createElementNS(svg, 'line');
+        line.setAttribute('x1', String(left)); line.setAttribute('x2', String(width - right));
+        line.setAttribute('y1', String(y)); line.setAttribute('y2', String(y));
+        line.setAttribute('stroke', '#e1e7e1'); line.setAttribute('stroke-dasharray', '3 5');
+        statisticsTrend.append(line);
+        const label = document.createElementNS(svg, 'text');
+        label.setAttribute('x', '2'); label.setAttribute('y', String(y + 4));
+        label.setAttribute('fill', '#667168'); label.setAttribute('font-size', '11');
+        label.textContent = Math.round(max * fraction).toLocaleString('id-ID');
+        statisticsTrend.append(label);
+    });
+
+    const path = document.createElementNS(svg, 'polyline');
+    path.setAttribute('points', points.map(({ x, y }) => `${x},${y}`).join(' '));
+    path.setAttribute('fill', 'none'); path.setAttribute('stroke', '#2d5a3b');
+    path.setAttribute('stroke-width', '3'); path.setAttribute('stroke-linecap', 'round');
+    path.setAttribute('stroke-linejoin', 'round');
+    statisticsTrend.append(path);
+
+    points.forEach(({ bucket, x, y }, index) => {
+        const point = document.createElementNS(svg, 'circle');
+        point.setAttribute('cx', String(x)); point.setAttribute('cy', String(y));
+        point.setAttribute('r', active.length > 45 ? '2.5' : '4');
+        point.setAttribute('fill', '#2d5a3b');
+        const title = document.createElementNS(svg, 'title');
+        title.textContent = `${bucket.label}: ${Number(bucket.total).toLocaleString('id-ID')} analisis, ${Number(bucket.unique_users).toLocaleString('id-ID')} pengguna unik`;
+        point.append(title); statisticsTrend.append(point);
+
+        if (active.length <= 14 || index === 0 || index === active.length - 1 || index % Math.ceil(active.length / 8) === 0) {
+            const label = document.createElementNS(svg, 'text');
+            label.setAttribute('x', String(x)); label.setAttribute('y', '218');
+            label.setAttribute('text-anchor', index === 0 ? 'start' : index === active.length - 1 ? 'end' : 'middle');
+            label.setAttribute('fill', '#536057'); label.setAttribute('font-size', '11');
+            label.textContent = bucket.short_label; statisticsTrend.append(label);
+        }
+    });
+}
+
+async function loadStatistics() {
+    statisticsRequest?.abort();
+    statisticsRequest = new AbortController();
+    const query = new URLSearchParams({
+        period: statisticsPeriod.value,
+        from: statisticsFrom.value,
+        to: statisticsTo.value,
+    });
+    statisticsStatus.textContent = 'Memuat statistik…';
+    try {
+        const response = await fetch(`${window.myPadiStatisticsDataUrl}?${query}`, {
+            headers: { Accept: 'application/json' }, credentials: 'same-origin', cache: 'no-store', signal: statisticsRequest.signal,
+        });
+        const report = await response.json();
+        if (!response.ok) throw new Error(Object.values(report.errors ?? {}).flat()[0] ?? 'Statistik gagal dimuat.');
+        renderTrend(report.buckets);
+        renderStatistics(report.disease_counts);
+        document.querySelector('#statistics-range-caption').textContent = `${report.filters.from} — ${report.filters.to} · ${report.filters.period === 'daily' ? 'Harian' : report.filters.period === 'weekly' ? 'Mingguan' : 'Bulanan'}`;
+        statisticsStatus.textContent = `Data diperbarui ${report.generated_at}.`;
+    } catch (error) {
+        if (error.name === 'AbortError') return;
+        statisticsStatus.textContent = error.message || 'Statistik gagal dimuat.';
+    }
+}
+
+statisticsForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (!statisticsForm.reportValidity() || !validStatisticsRange()) return;
+    loadStatistics();
+});
+
+function validStatisticsRange() {
+    const invalid = statisticsFrom.value > statisticsTo.value;
+    statisticsTo.setCustomValidity(invalid ? 'Tanggal akhir harus sama atau setelah tanggal mulai.' : '');
+    if (invalid) statisticsTo.reportValidity();
+    return !invalid;
+}
+
+statisticsFrom.addEventListener('change', validStatisticsRange);
+statisticsTo.addEventListener('change', validStatisticsRange);
+
+statisticsPeriod.addEventListener('change', () => {
+    const jakartaToday = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit',
+    }).format(new Date());
+    const to = new Date(`${jakartaToday}T00:00:00Z`);
+    const from = new Date(to);
+    if (statisticsPeriod.value === 'daily') from.setUTCDate(from.getUTCDate() - 29);
+    else if (statisticsPeriod.value === 'weekly') {
+        from.setUTCDate(from.getUTCDate() - ((from.getUTCDay() + 6) % 7) - 77);
+    } else {
+        from.setUTCDate(1);
+        from.setUTCMonth(from.getUTCMonth() - 11);
+    }
+    statisticsFrom.value = from.toISOString().slice(0, 10);
+    statisticsTo.value = to.toISOString().slice(0, 10);
+    if (validStatisticsRange()) loadStatistics();
+});
+
+statisticsDownload.addEventListener('click', () => {
+    if (!statisticsForm.reportValidity() || !validStatisticsRange()) return;
+    const query = new URLSearchParams({
+        period: statisticsPeriod.value,
+        from: statisticsFrom.value,
+        to: statisticsTo.value,
+        format: statisticsFormat.value,
+    });
+    window.location.assign(`${window.myPadiStatisticsExportUrl}?${query}`);
+});
+
+renderStatistics(window.myPadiDiseaseCounts ?? {});
 renderMonitoring();
+loadStatistics();
 
 async function refreshDashboardData() {
     try {
@@ -203,20 +436,7 @@ async function refreshDashboardData() {
 
 refreshDashboardData();
 window.setInterval(refreshDashboardData, 5000);
-
-const diseaseGrid = document.querySelector('#disease-grid');
-diseaseGrid.innerHTML = targetClasses.map((item) => `
-    <article class="disease-card" style="--disease-color:${item.color}">
-        <div class="disease-card-head">
-            <span class="disease-number">Kelas ${item.number}</span>
-            <span class="disease-status">${item.kind}</span>
-        </div>
-        <span class="disease-icon"><i data-lucide="${item.icon}" aria-hidden="true"></i></span>
-        <h2>${item.name}</h2>
-        <p>Rincian referensi belum dimasukkan ke prototype.</p>
-        <button class="text-link" type="button" data-disease="${item.number}">Lihat rincian <i data-lucide="arrow-up-right" aria-hidden="true"></i></button>
-    </article>`).join('');
-renderIcons(diseaseGrid);
+window.setInterval(loadStatistics, 15000);
 
 const detailDialog = document.querySelector('#detail-dialog');
 const detailTitle = document.querySelector('#detail-title');
@@ -321,30 +541,12 @@ function parseDiseaseSections(reportText) {
     }).filter((section) => section.body);
 }
 
-function showDisease(item) {
-    detailEyebrow.textContent = item.kind;
-    detailTitle.textContent = item.name;
-    detailContent.innerHTML = `
-        <div class="detail-facts">
-            <div class="detail-fact"><span>Ruang lingkup</span><strong>Kelas target model</strong></div>
-            <div class="detail-fact"><span>Referensi</span><strong>Belum tersedia</strong></div>
-        </div>
-        <p class="detail-note">Deskripsi gejala, penyebab, dan penanganan belum tersambung ke data penyakit aplikasi.</p>`;
-    renderIcons(detailContent);
-    showDialog(detailModal);
-}
-
 document.addEventListener('click', (event) => {
     const recordButton = event.target.closest('[data-record-id]');
     if (recordButton) {
         const record = telegramRecords.find((item) => String(item.id) === recordButton.dataset.recordId);
         if (record) showRecord(record);
         return;
-    }
-    const diseaseButton = event.target.closest('[data-disease]');
-    if (diseaseButton) {
-        const item = targetClasses.find((disease) => disease.number === diseaseButton.dataset.disease);
-        if (item) showDisease(item);
     }
 });
 

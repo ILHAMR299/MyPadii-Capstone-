@@ -39,7 +39,14 @@ def _install_telegram_type_stubs_if_needed() -> None:
 
 _install_telegram_type_stubs_if_needed()
 
-from bot.handlers import photo_handler, start_command  # noqa: E402
+from bot.handlers import (  # noqa: E402
+    consultation_command,
+    _clean_markdown,
+    _split_telegram_text,
+    photo_handler,
+    start_command,
+    text_handler,
+)
 from services.prediction_service import Prediction  # noqa: E402
 
 
@@ -55,6 +62,9 @@ class TelegramHandlerTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self) -> None:
         self.executor = ThreadPoolExecutor(max_workers=2)
         self.png = png_bytes()
+        self.analysis_storage_patch = patch("bot.handlers.save_telegram_analysis")
+        self.analysis_storage_patch.start()
+        self.addCleanup(self.analysis_storage_patch.stop)
 
     def tearDown(self) -> None:
         self.executor.shutdown(wait=True, cancel_futures=True)
@@ -91,7 +101,91 @@ class TelegramHandlerTests(unittest.IsolatedAsyncioTestCase):
         update = SimpleNamespace(effective_message=message)
         await start_command(update, SimpleNamespace())
         message.reply_text.assert_awaited_once()
-        self.assertIn("Selamat datang di MyPadi", message.reply_text.await_args.args[0])
+        response = message.reply_text.await_args.args[0]
+        self.assertIn("Selamat datang di MyPadi", response)
+        self.assertNotRegex(response.lower(), r"gemini|ollama|qwen")
+
+    async def test_consultation_activation_hides_provider_names(self) -> None:
+        message = SimpleNamespace(reply_text=AsyncMock())
+        update = SimpleNamespace(effective_message=message)
+        context = SimpleNamespace(user_data={})
+        await consultation_command(update, context)
+        response = message.reply_text.await_args.args[0]
+        self.assertIn("Mode konsultasi aktif", response)
+        self.assertNotRegex(response.lower(), r"gemini|ollama|qwen")
+
+    async def test_consultation_formatter_removes_raw_html_and_markdown(self) -> None:
+        formatted = _clean_markdown(
+            "\\<b>Pengembang MyPadi</b>\n\n**Ilham** menggunakan AI."
+        )
+        self.assertEqual(formatted, "Pengembang MyPadi\n\nIlham menggunakan AI.")
+
+    async def test_long_consultation_is_split_into_telegram_safe_messages(self) -> None:
+        chunks = _split_telegram_text("kalimat edukatif " * 500)
+        self.assertGreater(len(chunks), 1)
+        self.assertTrue(all(len(chunk) <= 4000 for chunk in chunks))
+
+    async def test_consultation_mode_routes_text_to_ollama(self) -> None:
+        status = SimpleNamespace(edit_text=AsyncMock())
+        message = SimpleNamespace(
+            text="Daun padi menguning, apa yang perlu saya periksa?",
+            reply_text=AsyncMock(return_value=status),
+        )
+        user = SimpleNamespace(id=4521)
+        update = SimpleNamespace(effective_message=message, effective_user=user)
+        context = SimpleNamespace(
+            user_data={},
+            application=SimpleNamespace(
+                bot_data={"prediction_executor": self.executor}
+            ),
+        )
+        await consultation_command(update, context)
+        with (
+            patch("bot.handlers.save_conversation_message"),
+            patch(
+                "bot.handlers.get_recent_conversation_messages",
+                return_value=[{"role": "user", "content": message.text}],
+            ),
+            patch(
+                "bot.handlers.generate_consultation_response",
+                new=AsyncMock(return_value="Periksa pola menguning pada daun."),
+            ) as generate,
+        ):
+            await text_handler(update, context)
+        generate.assert_awaited_once()
+        self.assertEqual(
+            status.edit_text.await_args.args[0],
+            "Periksa pola menguning pada daun.",
+        )
+
+    async def test_out_of_scope_question_is_rejected_before_ollama(self) -> None:
+        message = SimpleNamespace(
+            text=(
+                "Prabowo Subianto adalah Presiden Republik Indonesia saat ini "
+                "dan berfokus pada pembangunan infrastruktur nasional."
+            ),
+            reply_text=AsyncMock(),
+        )
+        update = SimpleNamespace(
+            effective_message=message,
+            effective_user=SimpleNamespace(id=5521),
+        )
+        context = SimpleNamespace(
+            user_data={"consultation_mode": True},
+            application=SimpleNamespace(
+                bot_data={"prediction_executor": self.executor}
+            ),
+        )
+        with patch(
+            "bot.handlers.generate_consultation_response", new=AsyncMock()
+        ) as generate, patch(
+            "bot.handlers.get_recent_conversation_messages", return_value=[]
+        ):
+            await text_handler(update, context)
+        generate.assert_not_awaited()
+        response = message.reply_text.await_args.args[0]
+        self.assertIn("MyPadi fokus", response)
+        self.assertNotRegex(response.lower(), r"prabowo|presiden|infrastruktur")
 
     async def test_valid_photo_uses_largest_variant_and_returns_prediction(self) -> None:
         context, downloaded_paths = self.make_context(self.png)
